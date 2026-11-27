@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AddressInfo } from "node:net";
@@ -24,6 +24,7 @@ import {
   unsealAndDecryptDocument,
   type GatewayAuthAction,
 } from "../../sdk/src/index.js";
+import { GatewayAuthService } from "./auth.js";
 import { ChainUnavailableError, type ChainPolicyVerifier, type OnChainGrantPolicy } from "./chain.js";
 import { createGatewayServer, type GatewayServerOptions } from "./server.js";
 import { EnvelopeVaultStore } from "./store.js";
@@ -33,6 +34,7 @@ import {
   windowBlocksTarget,
 } from "../../sdk/src/evmWindow.js";
 import { toQorAddress } from "../../sdk/src/qoreRest.js";
+import { buildKemDerivationMessage, deriveKemKeyPairFromSignature } from "../../sdk/src/pqc.js";
 
 if (!globalThis.crypto) {
   (globalThis as unknown as { crypto: Crypto }).crypto = webcrypto as unknown as Crypto;
@@ -240,14 +242,6 @@ async function testAbuseLimits(): Promise<void> {
     const good = await fetch(`${url}/health`, { headers: { Origin: "http://localhost:5173" } });
     assert.equal(good.headers.get("access-control-allow-origin"), "http://localhost:5173");
 
-    // Nonce cap per address (M3)
-    const statuses: number[] = [];
-    for (let i = 0; i < 7; i++) {
-      statuses.push((await fetch(`${url}/api/auth/nonce?address=${ATTACKER.address}`)).status);
-    }
-    assert.deepEqual(statuses.slice(0, 5), [200, 200, 200, 200, 200]);
-    assert.equal(statuses[6], 429);
-
     // Pin quota per wallet (M1)
     const results: string[] = [];
     for (let i = 0; i < 3; i++) {
@@ -277,6 +271,14 @@ async function testAbuseLimits(): Promise<void> {
         }),
       /503/
     );
+
+    // Nonce cap per requester IP (M-1)
+    const statuses: number[] = [];
+    for (let i = 0; i < 7; i++) {
+      statuses.push((await fetch(`${url}/api/auth/nonce?address=${ATTACKER.address}`)).status);
+    }
+    assert.deepEqual(statuses.slice(0, 5), [200, 200, 200, 200, 200]);
+    assert.equal(statuses[6], 429);
     console.log("  PASS");
   } finally {
     server.close();
@@ -352,11 +354,202 @@ async function testEvmWindow(): Promise<void> {
   console.log("  PASS");
 }
 
+async function testSecurityAuditRegressions(): Promise<void> {
+  console.log("[Test 5] Security audit regressions (H-1, L-2, M-1, M-2, M-5)...");
+
+  // M-1: Exhausting nonces from attacker IP for victim address must NOT block victim's IP
+  const authSvc = new GatewayAuthService(CHAIN_ID);
+  for (let i = 0; i < 5; i++) {
+    authSvc.issueNonce(PATIENT.address, "10.0.0.1");
+  }
+  assert.throws(() => authSvc.issueNonce(PATIENT.address, "10.0.0.1"), /Too many pending nonces/);
+  const victimNonce = authSvc.issueNonce(PATIENT.address, "10.0.0.2");
+  assert.ok(victimNonce.nonce.length > 0);
+
+  // M-5: Corrupted envelopes.json must refuse to start instead of silently wiping all envelopes
+  const corruptDir = mkdtempSync(join(tmpdir(), "synapseq-corrupt-"));
+  try {
+    writeFileSync(join(corruptDir, "envelopes.json"), "{not-valid-json", "utf8");
+    assert.throws(() => new EnvelopeVaultStore(corruptDir), /Refusing to start/);
+  } finally {
+    rmSync(corruptDir, { recursive: true, force: true });
+  }
+
+  // H-1, L-2, M-2: CID ownership, path traversal rejection, and global pin cap across wallets
+  const kem = generateKemKeyPair();
+  const sealed = await encryptAndSealDocument(new TextEncoder().encode("secret-patient-data"), kem.publicKey);
+  const attackerRecordId = keccak256(toBytes("attacker-hijack-record"));
+  const verifier: ChainPolicyVerifier = {
+    chainId: CHAIN_ID,
+    async getGrantPolicy(id) {
+      if (id.toLowerCase() === attackerRecordId.toLowerCase()) {
+        return {
+          patient: ATTACKER.address,
+          specialist: ATTACKER.address,
+          validUntil: BigInt(Math.floor(Date.now() / 1000) + 3600),
+          revoked: false,
+          isActive: true,
+          contentHash: sealed.contentHash,
+          envelopeHash: sealed.envelopeHash,
+        };
+      }
+      return null;
+    },
+  };
+
+  const { url, server, dir } = await startServer({
+    verifier,
+    pinQuota: { maxPins: 10, maxBytes: 10 * 1024 * 1024, windowMs: 60_000 },
+    globalPinQuota: { maxPins: 2, maxBytes: 10 * 1024 * 1024, windowMs: 60_000 },
+  });
+
+  try {
+    // Patient uploads encrypted blob -> owns pinned.cid
+    const pinned = await pinEncryptedBlobViaGateway(url, {
+      encryptedBlob: sealed.encryptedBlob,
+      address: PATIENT.address,
+      ...(await auth(url, PATIENT, "PIN_BLOB")),
+    });
+
+    // H-1: Attacker cannot bind an envelope to Patient's CID (403)
+    await assert.rejects(
+      async () =>
+        storeProtectedEnvelope(url, {
+          recordId: attackerRecordId,
+          patient: ATTACKER.address,
+          ipfsCID: pinned.cid,
+          encryptedKeyEnvelope: sealed.encryptedKeyEnvelope,
+          contentHash: sealed.contentHash,
+          ...(await auth(url, ATTACKER, "STORE_ENVELOPE", attackerRecordId)),
+        }),
+      /403/
+    );
+
+    // L-2: Path traversal CID is rejected with 400
+    const canaryPath = join(dir, "canary.enc");
+    writeFileSync(canaryPath, "keep-me", "utf8");
+    await assert.rejects(
+      async () =>
+        storeProtectedEnvelope(url, {
+          recordId: attackerRecordId,
+          patient: ATTACKER.address,
+          ipfsCID: "bafy-gw-/../../canary",
+          encryptedKeyEnvelope: sealed.encryptedKeyEnvelope,
+          contentHash: sealed.contentHash,
+          ...(await auth(url, ATTACKER, "STORE_ENVELOPE", attackerRecordId)),
+        }),
+      /400/
+    );
+    assert.equal(existsSync(canaryPath), true);
+
+    // M-2: Global pin quota caps total pins even across different wallets
+    await pinEncryptedBlobViaGateway(url, {
+      encryptedBlob: new Uint8Array(64),
+      address: SPECIALIST.address,
+      ...(await auth(url, SPECIALIST, "PIN_BLOB")),
+    });
+    await assert.rejects(
+      async () =>
+        pinEncryptedBlobViaGateway(url, {
+          encryptedBlob: new Uint8Array(64),
+          address: ATTACKER.address,
+          ...(await auth(url, ATTACKER, "PIN_BLOB")),
+        }),
+      /429/
+    );
+    console.log("  PASS");
+  } finally {
+    server.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+async function testTrustedProxyClientIp(): Promise<void> {
+  console.log("[Test 6] Rate limits behind a trusted reverse proxy (Railway): per real client, spoof-proof...");
+  const verifier: ChainPolicyVerifier = { chainId: CHAIN_ID, async getGrantPolicy() { return null; } };
+  const nonceStatus = async (url: string, address: string, xff?: string) =>
+    (await fetch(`${url}/api/auth/nonce?address=${address}`, xff ? { headers: { "X-Forwarded-For": xff } } : {}))
+      .status;
+
+  // Behind 1 trusted proxy: every request has the SAME TCP peer (the proxy), clients differ in XFF
+  const proxied = await startServer({ verifier, trustProxyHops: 1 });
+  try {
+    const attacker: number[] = [];
+    for (let i = 0; i < 6; i++) {
+      // the attacker forges the left part of XFF on every request; the proxy appends the real IP
+      attacker.push(await nonceStatus(proxied.url, PATIENT.address, `10.66.${i}.1, 203.0.113.9`));
+    }
+    assert.deepEqual(attacker.slice(0, 5), [200, 200, 200, 200, 200]);
+    assert.equal(attacker[5], 429, "forged left-hand XFF entries must not reset the attacker's bucket");
+    // a different real client (also asking for the victim's address) is unaffected
+    assert.equal(await nonceStatus(proxied.url, PATIENT.address, "198.51.100.7"), 200);
+    assert.equal(await nonceStatus(proxied.url, SPECIALIST.address, "198.51.100.8"), 200);
+    // garbage XFF falls back to the TCP peer instead of trusting it
+    assert.equal(await nonceStatus(proxied.url, SPECIALIST.address, "not-an-ip"), 200);
+  } finally {
+    proxied.server.close();
+    rmSync(proxied.dir, { recursive: true, force: true });
+  }
+
+  // Without trusted proxies, XFF is ignored entirely (a direct client cannot pick its identity)
+  const direct = await startServer({ verifier });
+  try {
+    for (let i = 0; i < 5; i++) assert.equal(await nonceStatus(direct.url, PATIENT.address, `10.0.0.${i}`), 200);
+    assert.equal(await nonceStatus(direct.url, PATIENT.address, "10.0.0.99"), 429);
+  } finally {
+    direct.server.close();
+    rmSync(direct.dir, { recursive: true, force: true });
+  }
+  console.log("  PASS");
+}
+
+async function testKemDerivationMessage(): Promise<void> {
+  console.log("[Test 7] Audit M-3: SIWE-bound, versioned ML-KEM key derivation...");
+  const ctx = {
+    domain: "synapseq.example",
+    uri: "https://synapseq.example",
+    address: SPECIALIST.address.toLowerCase() as `0x${string}`,
+    chainId: CHAIN_ID,
+    contract: "0x0f6c2bbbb4137e7809669c05b075616556a2c2d6" as `0x${string}`,
+    version: 1,
+  };
+  const msg = buildKemDerivationMessage(ctx);
+  // EIP-4361 shape so wallets can check the domain against the requesting site
+  assert.match(msg, /^synapseq\.example wants you to sign in with your Ethereum account:\n0x[0-9a-fA-F]{40}\n/);
+  assert.ok(msg.includes(SPECIALIST.address), "address must be EIP-55 checksummed");
+  assert.match(msg, /\nURI: https:\/\/synapseq\.example\nVersion: 1\nChain ID: 9800\nNonce: SynapseQKemV1\nIssued At: /);
+  // deterministic (same inputs -> same message), no clock or random nonce
+  assert.equal(buildKemDerivationMessage(ctx), msg);
+
+  // bound to domain, version, contract and chain: each change yields another message and another key
+  const variants = [
+    { ...ctx, domain: "evil.example", uri: "https://evil.example" },
+    { ...ctx, version: 2 },
+    { ...ctx, contract: "0x5FbDB2315678afecb367f032d93F642f64180aa3" as `0x${string}` },
+    { ...ctx, chainId: 1 },
+  ];
+  const sig = await SPECIALIST.signMessage({ message: msg });
+  const key = deriveKemKeyPairFromSignature(sig);
+  assert.deepEqual(deriveKemKeyPairFromSignature(await SPECIALIST.signMessage({ message: msg })).publicKey, key.publicKey);
+  for (const v of variants) {
+    const other = buildKemDerivationMessage(v);
+    assert.notEqual(other, msg);
+    const otherKey = deriveKemKeyPairFromSignature(await SPECIALIST.signMessage({ message: other }));
+    assert.notDeepEqual(otherKey.publicKey, key.publicKey);
+  }
+  assert.throws(() => buildKemDerivationMessage({ ...ctx, version: 0 }), /version/);
+  assert.throws(() => buildKemDerivationMessage({ ...ctx, contract: "0x1234" as `0x${string}` }), /Invalid/);
+  console.log("  PASS");
+}
+
 async function main() {
   await testShamirRecovery();
   await testKeyReleaseGateway();
   await testAbuseLimits();
   await testEvmWindow();
+  await testSecurityAuditRegressions();
+  await testTrustedProxyClientIp();
+  await testKemDerivationMessage();
   console.log("\nAll Gateway & Recovery tests passed!");
 }
 

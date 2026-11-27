@@ -37,6 +37,18 @@ export const SYNAPSE_VAULT_ABI = [
   },
   {
     "type": "function",
+    "name": "MAX_PAGE_SIZE",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "ML_DSA_87_ALGORITHM_ID",
     "inputs": [],
     "outputs": [
@@ -106,6 +118,18 @@ export const SYNAPSE_VAULT_ABI = [
       }
     ],
     "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "acceptPart",
+    "inputs": [
+      {
+        "name": "partId",
+        "type": "bytes32"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
   },
   {
     "type": "function",
@@ -318,6 +342,61 @@ export const SYNAPSE_VAULT_ABI = [
   },
   {
     "type": "function",
+    "name": "getFirmwareHistoryPage",
+    "inputs": [
+      {
+        "name": "partId",
+        "type": "bytes32"
+      },
+      {
+        "name": "offset",
+        "type": "uint256"
+      },
+      {
+        "name": "limit",
+        "type": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "page",
+        "type": "tuple[]",
+        "components": [
+          {
+            "name": "updatedBy",
+            "type": "address"
+          },
+          {
+            "name": "timestamp",
+            "type": "uint64"
+          },
+          {
+            "name": "version",
+            "type": "uint32"
+          },
+          {
+            "name": "firmwareHash",
+            "type": "bytes32"
+          },
+          {
+            "name": "calibrationHash",
+            "type": "bytes32"
+          },
+          {
+            "name": "pqcSignatureHash",
+            "type": "bytes32"
+          }
+        ]
+      },
+      {
+        "name": "total",
+        "type": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "getGrantMetadata",
     "inputs": [
       {
@@ -394,6 +473,35 @@ export const SYNAPSE_VAULT_ABI = [
   },
   {
     "type": "function",
+    "name": "getGrantsByPatientPage",
+    "inputs": [
+      {
+        "name": "patient",
+        "type": "address"
+      },
+      {
+        "name": "offset",
+        "type": "uint256"
+      },
+      {
+        "name": "limit",
+        "type": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "page",
+        "type": "bytes32[]"
+      },
+      {
+        "name": "total",
+        "type": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "getGrantsBySpecialist",
     "inputs": [
       {
@@ -405,6 +513,35 @@ export const SYNAPSE_VAULT_ABI = [
       {
         "name": "",
         "type": "bytes32[]"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "getGrantsBySpecialistPage",
+    "inputs": [
+      {
+        "name": "specialist",
+        "type": "address"
+      },
+      {
+        "name": "offset",
+        "type": "uint256"
+      },
+      {
+        "name": "limit",
+        "type": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "page",
+        "type": "bytes32[]"
+      },
+      {
+        "name": "total",
+        "type": "uint256"
       }
     ],
     "stateMutability": "view"
@@ -439,6 +576,64 @@ export const SYNAPSE_VAULT_ABI = [
       {
         "name": "",
         "type": "bytes32[]"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "getPartsByBearerPage",
+    "inputs": [
+      {
+        "name": "bearer",
+        "type": "address"
+      },
+      {
+        "name": "offset",
+        "type": "uint256"
+      },
+      {
+        "name": "limit",
+        "type": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "page",
+        "type": "bytes32[]"
+      },
+      {
+        "name": "total",
+        "type": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "getPendingPartsByBearer",
+    "inputs": [
+      {
+        "name": "bearer",
+        "type": "address"
+      },
+      {
+        "name": "offset",
+        "type": "uint256"
+      },
+      {
+        "name": "limit",
+        "type": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "page",
+        "type": "bytes32[]"
+      },
+      {
+        "name": "total",
+        "type": "uint256"
       }
     ],
     "stateMutability": "view"
@@ -514,6 +709,40 @@ export const SYNAPSE_VAULT_ABI = [
       {
         "name": "",
         "type": "bool"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "isPartAccepted",
+    "inputs": [
+      {
+        "name": "partId",
+        "type": "bytes32"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "bool"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "kemKeyVersion",
+    "inputs": [
+      {
+        "name": "",
+        "type": "address"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint32"
       }
     ],
     "stateMutability": "view"
@@ -607,6 +836,18 @@ export const SYNAPSE_VAULT_ABI = [
       {
         "name": "pubKey",
         "type": "bytes"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "rejectPart",
+    "inputs": [
+      {
+        "name": "partId",
+        "type": "bytes32"
       }
     ],
     "outputs": [],
@@ -871,6 +1112,11 @@ export const SYNAPSE_VAULT_ABI = [
         "indexed": true
       },
       {
+        "name": "version",
+        "type": "uint32",
+        "indexed": true
+      },
+      {
         "name": "keyLength",
         "type": "uint256",
         "indexed": false
@@ -879,6 +1125,45 @@ export const SYNAPSE_VAULT_ABI = [
         "name": "timestamp",
         "type": "uint64",
         "indexed": false
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "PartAccepted",
+    "inputs": [
+      {
+        "name": "partId",
+        "type": "bytes32",
+        "indexed": true
+      },
+      {
+        "name": "bearer",
+        "type": "address",
+        "indexed": true
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "PartRejected",
+    "inputs": [
+      {
+        "name": "partId",
+        "type": "bytes32",
+        "indexed": true
+      },
+      {
+        "name": "bearer",
+        "type": "address",
+        "indexed": true
+      },
+      {
+        "name": "manufacturer",
+        "type": "address",
+        "indexed": true
       }
     ],
     "anonymous": false
@@ -952,12 +1237,22 @@ export const SYNAPSE_VAULT_ABI = [
   },
   {
     "type": "error",
+    "name": "PartAlreadyAccepted",
+    "inputs": []
+  },
+  {
+    "type": "error",
     "name": "PartAlreadyRegistered",
     "inputs": []
   },
   {
     "type": "error",
     "name": "PartDecommissioned",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "PartNotAccepted",
     "inputs": []
   },
   {

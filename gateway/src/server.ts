@@ -1,8 +1,9 @@
 import { createServer, type IncomingMessage, type Server } from "node:http";
+import { isIP } from "node:net";
 import { keccak256 } from "viem";
 import { AuthError, GatewayAuthService } from "./auth.js";
 import { ChainUnavailableError, type ChainPolicyVerifier } from "./chain.js";
-import { EnvelopeVaultStore } from "./store.js";
+import { EnvelopeVaultStore, isValidCid, LOCAL_BLOB_CID_RE } from "./store.js";
 import { unpinFromPinata, uploadEncryptedBlobToPinata } from "../../sdk/src/storage.js";
 import type { EvmWindowStatus } from "../../sdk/src/evmWindow.js";
 
@@ -12,9 +13,9 @@ const RECORD_ID_RE = /^0x[a-fA-F0-9]{64}$/;
 const HEX_RE = /^0x[a-fA-F0-9]*$/;
 
 export interface PinQuota {
-  /** Max pins per wallet per window. */
+  /** Max pins per window. */
   readonly maxPins: number;
-  /** Max total bytes per wallet per window. */
+  /** Max total bytes per window. */
   readonly maxBytes: number;
   readonly windowMs: number;
 }
@@ -26,9 +27,20 @@ export interface GatewayServerOptions {
   readonly pinataJwt?: string;
   /** Allowed browser origins. Requests from other origins get no CORS headers. */
   readonly corsOrigins?: readonly string[];
+  /** Per-wallet upload quota. */
   readonly pinQuota?: PinQuota;
+  /** Aggregate upload quota across all wallets (prevents multi-wallet disk/Pinata exhaustion, M-2). */
+  readonly globalPinQuota?: PinQuota;
   /** Max requests per client IP per minute (all endpoints). */
   readonly ipRequestsPerMinute?: number;
+  /**
+   * Number of trusted reverse proxies in front of the gateway (Railway, nginx…). 0 = use the TCP
+   * peer address. Behind a proxy every request shares the proxy's address, so per-IP limits (nonces,
+   * requests/min) would become ONE global bucket that any client could exhaust for everyone.
+   * With N > 0 the client IP is the N-th entry from the RIGHT of X-Forwarded-For (the one appended
+   * by the outermost trusted proxy); entries further left are client-controlled and ignored.
+   */
+  readonly trustProxyHops?: number;
   /**
    * Reads an account's QoreChain EVM authorisation window (server-side: the public REST API sends
    * no CORS headers). Omit on chains without windows (local Anvil): the endpoint then reports
@@ -38,7 +50,16 @@ export interface GatewayServerOptions {
 }
 
 const DEFAULT_CORS_ORIGINS = ["http://localhost:5173", "http://127.0.0.1:5173"];
-const DEFAULT_PIN_QUOTA: PinQuota = { maxPins: 20, maxBytes: 100 * 1024 * 1024, windowMs: 3_600_000 };
+const DEFAULT_PIN_QUOTA: PinQuota = {
+  maxPins: 20,
+  maxBytes: 100 * 1024 * 1024,
+  windowMs: 3_600_000,
+};
+const DEFAULT_GLOBAL_PIN_QUOTA: PinQuota = {
+  maxPins: 200,
+  maxBytes: 500 * 1024 * 1024,
+  windowMs: 3_600_000,
+};
 
 class HttpError extends Error {
   constructor(
@@ -94,15 +115,36 @@ async function readJsonBody<T>(req: IncomingMessage): Promise<T> {
 }
 
 /**
+ * Resolves the requester's IP for rate limiting. Only X-Forwarded-For entries appended by the
+ * `trustedHops` proxies we control are trusted; anything a client prepends is ignored.
+ */
+export function resolveClientIp(req: IncomingMessage, trustedHops: number): string {
+  const peer = req.socket.remoteAddress ?? "unknown";
+  if (trustedHops <= 0) return peer;
+  const header = req.headers["x-forwarded-for"];
+  const raw = Array.isArray(header) ? header.join(",") : header ?? "";
+  const hops = raw
+    .split(",")
+    .map((h) => h.trim())
+    .filter((h) => h.length > 0);
+  const candidate = hops[hops.length - trustedHops];
+  // Fewer entries than trusted proxies, or garbage: fall back to the peer (never trust a spoof)
+  return candidate && isIP(candidate) ? candidate : peer;
+}
+
+/**
  * Creates the SynapseQ Key-Release & Pinata Proxy HTTP server.
  */
 export function createGatewayServer(options: GatewayServerOptions): Server {
   const auth = options.auth ?? new GatewayAuthService(options.verifier.chainId);
   const allowedOrigins = new Set(options.corsOrigins ?? DEFAULT_CORS_ORIGINS);
   const pinQuota = options.pinQuota ?? DEFAULT_PIN_QUOTA;
+  const globalPinQuota = options.globalPinQuota ?? DEFAULT_GLOBAL_PIN_QUOTA;
   const pinCounter = new WindowCounter(pinQuota.windowMs);
+  const globalPinCounter = new WindowCounter(globalPinQuota.windowMs);
   const ipCounter = new WindowCounter(60_000);
   const ipLimit = options.ipRequestsPerMinute ?? 300;
+  const trustProxyHops = Math.max(0, Math.floor(options.trustProxyHops ?? 0));
   const windowCache = new Map<string, { at: number; body: unknown }>();
   const WINDOW_CACHE_MS = 10_000;
 
@@ -131,7 +173,7 @@ export function createGatewayServer(options: GatewayServerOptions): Server {
         return;
       }
 
-      const ip = req.socket.remoteAddress ?? "unknown";
+      const ip = resolveClientIp(req, trustProxyHops);
       if (ipCounter.hit(ip).count > ipLimit) throw new HttpError(429, "Too many requests.");
 
       const url = new URL(req.url, "http://127.0.0.1");
@@ -186,16 +228,16 @@ export function createGatewayServer(options: GatewayServerOptions): Server {
         return;
       }
 
-      // 2. Issue single-use authentication nonce (60s TTL, capped per address)
+      // 2. Issue single-use authentication nonce (60s TTL, capped per requester IP — M-1)
       if (req.method === "GET" && pathname === "/api/auth/nonce") {
         const address = url.searchParams.get("address");
         if (!address) throw new HttpError(400, "Missing required query parameter: address");
-        sendJson(200, auth.issueNonce(address));
+        sendJson(200, auth.issueNonce(address, ip));
         return;
       }
 
-      // 3. Store envelope + CID off-chain. Only the on-chain patient may store, and the envelope
-      //    and ciphertext hash must match the commitments written by grantTimedAccess.
+      // 3. Store envelope + CID off-chain. Only the on-chain patient may store, the CID must be
+      //    well-formed and owned by the signer (H-1 + L-2), and commitments must match on-chain.
       if (req.method === "POST" && pathname === "/api/envelopes") {
         const body = await readJsonBody<{
           recordId: `0x${string}`;
@@ -207,8 +249,8 @@ export function createGatewayServer(options: GatewayServerOptions): Server {
           signature: `0x${string}`;
         }>(req);
         if (!RECORD_ID_RE.test(String(body.recordId))) throw new HttpError(400, "Invalid recordId.");
-        if (typeof body.ipfsCID !== "string" || body.ipfsCID.length === 0 || body.ipfsCID.length > 200) {
-          throw new HttpError(400, "Invalid ipfsCID.");
+        if (typeof body.ipfsCID !== "string" || !isValidCid(body.ipfsCID)) {
+          throw new HttpError(400, "Invalid ipfsCID format.");
         }
         if (!HEX_RE.test(String(body.encryptedKeyEnvelope)) || !RECORD_ID_RE.test(String(body.contentHash))) {
           throw new HttpError(400, "Invalid envelope or contentHash encoding.");
@@ -221,6 +263,16 @@ export function createGatewayServer(options: GatewayServerOptions): Server {
           signature: body.signature,
           recordId: body.recordId,
         });
+
+        // Enforce CID ownership (H-1): local blobs must be owned by signer; pinned CIDs cannot be hijacked
+        const cidOwner = options.store.getCidOwner(body.ipfsCID);
+        if (LOCAL_BLOB_CID_RE.test(body.ipfsCID)) {
+          if (!cidOwner || cidOwner !== signer.toLowerCase()) {
+            throw new HttpError(403, "CID is not owned by the signing patient.");
+          }
+        } else if (cidOwner && cidOwner !== signer.toLowerCase()) {
+          throw new HttpError(403, "CID is registered to another wallet.");
+        }
 
         const policy = await options.verifier.getGrantPolicy(body.recordId);
         if (!policy) {
@@ -274,7 +326,7 @@ export function createGatewayServer(options: GatewayServerOptions): Server {
         if (!policy.isActive) throw new HttpError(403, "Ephemeral access window has expired on-chain.");
 
         const stored = options.store.get(recordId);
-        if (!stored) {
+        if (!stored || stored.pendingUnpin) {
           throw new HttpError(404, "Envelope not found (never stored or permanently crypto-shredded).");
         }
 
@@ -284,14 +336,14 @@ export function createGatewayServer(options: GatewayServerOptions): Server {
           encryptedKeyEnvelope: stored.encryptedKeyEnvelope,
           contentHash: stored.contentHash,
           validUntil: policy.validUntil.toString(),
-          blobToken: stored.ipfsCID.startsWith("bafy-gw-")
-            ? options.store.issueBlobToken(stored.ipfsCID)
+          blobToken: LOCAL_BLOB_CID_RE.test(stored.ipfsCID)
+            ? options.store.issueBlobToken(stored.ipfsCID, stored.recordId)
             : undefined,
         });
         return;
       }
 
-      // 5. Right to Erasure: crypto-shredding + Pinata unpin
+      // 5. Right to Erasure: crypto-shredding + Pinata unpin with retry tombstone (H-1 + L-3)
       const deleteMatch = /^\/api\/envelopes\/(0x[a-fA-F0-9]{64})$/.exec(pathname);
       if (req.method === "DELETE" && deleteMatch) {
         const recordId = deleteMatch[1] as `0x${string}`;
@@ -311,21 +363,35 @@ export function createGatewayServer(options: GatewayServerOptions): Server {
           throw new HttpError(403, "Only the patient can crypto-shred this record.");
         }
 
-        options.store.shred(recordId);
+        const cid = existing.ipfsCID;
+        const cidOwner = options.store.getCidOwner(cid);
+        const ownsCid = cidOwner === signer.toLowerCase();
+        const otherRefs = options.store.countCidReferences(cid, recordId);
 
         let unpinnedFromPinata = false;
-        if (options.pinataJwt && !existing.ipfsCID.startsWith("bafy-gw-") && !existing.ipfsCID.startsWith("bafy-synapseq-")) {
+        const shouldUnpinPinata =
+          Boolean(options.pinataJwt) &&
+          ownsCid &&
+          otherRefs === 0 &&
+          !LOCAL_BLOB_CID_RE.test(cid);
+
+        if (shouldUnpinPinata && options.pinataJwt) {
           try {
-            unpinnedFromPinata = await unpinFromPinata(existing.ipfsCID, options.pinataJwt);
+            unpinnedFromPinata = await unpinFromPinata(cid, options.pinataJwt);
           } catch {
-            unpinnedFromPinata = false;
+            // Immediately wipe the envelope key while keeping a tombstone so the patient can retry (L-3)
+            options.store.markPendingUnpin(recordId);
+            sendJson(202, { shredded: true, pendingUnpin: true, unpinnedFromPinata: false });
+            return;
           }
         }
+
+        options.store.shred(recordId);
         sendJson(200, { shredded: true, unpinnedFromPinata });
         return;
       }
 
-      // 6. Server-side Pinata upload proxy (PINATA_JWT never reaches the browser), with quotas
+      // 6. Server-side Pinata upload proxy (PINATA_JWT never reaches the browser), with per-wallet + global quotas (M-2, M-4)
       if (req.method === "POST" && pathname === "/api/storage/pin") {
         const contentType = req.headers["content-type"] ?? "";
         if (!contentType.includes("multipart/form-data")) {
@@ -353,10 +419,16 @@ export function createGatewayServer(options: GatewayServerOptions): Server {
           signature: signature as `0x${string}`,
         });
 
-        const usage = pinCounter.hit(signer.toLowerCase(), file.size);
-        if (usage.count > pinQuota.maxPins || usage.bytes > pinQuota.maxBytes) {
+        const walletUsage = pinCounter.hit(signer.toLowerCase(), file.size);
+        if (walletUsage.count > pinQuota.maxPins || walletUsage.bytes > pinQuota.maxBytes) {
           throw new HttpError(429, "Upload quota exceeded for this wallet. Try again later.");
         }
+        const globalUsage = globalPinCounter.hit("global", file.size);
+        if (globalUsage.count > globalPinQuota.maxPins || globalUsage.bytes > globalPinQuota.maxBytes) {
+          throw new HttpError(429, "Gateway global upload quota exceeded. Try again later.");
+        }
+
+        options.store.pruneOrphanBlobs();
 
         const encryptedBytes = new Uint8Array(await file.arrayBuffer());
         if (options.pinataJwt) {
@@ -364,12 +436,14 @@ export function createGatewayServer(options: GatewayServerOptions): Server {
             jwt: options.pinataJwt,
             fileName: typeof fileName === "string" ? fileName.slice(0, 120) : undefined,
             metadata: { app: "SynapseQ", mode: "gateway-proxy" },
+            cacheInMemory: false, // M-4: never retain user blobs in server RAM
           });
+          options.store.registerCidOwner(pinned.cid, signer, pinned.size);
           sendJson(201, { cid: pinned.cid, provider: "pinata-ipfs", size: pinned.size });
           return;
         }
 
-        const localCid = options.store.putLocalBlob(encryptedBytes);
+        const localCid = options.store.putLocalBlob(encryptedBytes, signer);
         sendJson(201, { cid: localCid, provider: "gateway-local", size: encryptedBytes.length });
         return;
       }

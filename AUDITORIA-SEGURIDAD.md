@@ -237,3 +237,23 @@ Una sola ejecución no agota el objetivo.
 4. **M-4**: quitar la caché de memoria del camino del servidor.
 5. **M-3**: semilla KEM aleatoria con recuperación, o mensaje SIWE versionado con rotación.
 6. **L-3, L-4, L-1** y el hardening.
+
+---
+
+## 8. Estado de la remediación (rama `fix/security-audit-remediation`)
+
+Los cambios del smart contract (L-1, versión de clave para M-3 y paginación) **requieren volver a desplegar `SynapseVaultRegistry` en Diana**. La dirección `0x0f6c…c2d6` y la transacción `pqcVerify` del README corresponden al contrato anterior.
+
+| Hallazgo | Estado | Cómo |
+|---|---|---|
+| H-1 + L-2 | ✅ Corregido | El gateway registra el dueño de cada CID y rechaza CID ajenos (403) o mal formados (400). Las rutas locales quedan contenidas en `blobs/`. |
+| M-1 | ✅ Corregido | Los nonces se limitan por cliente y no por la dirección declarada. Detrás de un proxy (Railway), `TRUST_PROXY_HOPS=1` usa la IP que el proxy agrega a `X-Forwarded-For` e ignora las entradas que pone el cliente. Sin ese ajuste, en Railway todos los usuarios compartían una sola cuota y 5 peticiones bloqueaban a todos. |
+| M-2 | ✅ Corregido | Cuota global de subidas además de la cuota por wallet, y limpieza de blobs huérfanos (30 min). |
+| M-3 | ✅ Corregido | La clave ML-KEM del especialista se deriva de una firma sobre un mensaje **EIP-4361 (SIWE)** ligado al dominio de la dApp, la cuenta, el chain ID, el contrato y la **versión de clave** (`buildKemDerivationMessage`). La wallet verifica el dominio y avisa si otro sitio pide la firma. La versión está **on-chain** (`kemKeyVersion`) y sube con cada `registerKemPublicKey`. El botón *Rotar* deriva y registra la versión siguiente, y los pases sellados con versiones anteriores se siguen abriendo (la app prueba las versiones previas). Las claves publicadas con el mensaje fijo anterior deben volver a publicarse. La clave depende del dominio: local y producción tienen claves distintas. |
+| M-4 | ✅ Corregido | El gateway no guarda en memoria los blobs que sube a Pinata. |
+| M-5 | ✅ Corregido | Escritura atómica (tmp + `fsync` + `rename`, `0600`), reversión si falla la escritura y negativa a arrancar con un almacén corrupto. |
+| L-1 | ✅ Corregido | `registerBionicPart` deja la pieza **pendiente**. El portador la acepta (`acceptPart`) o la rechaza (`rejectPart`, que la borra junto con su historial). Mientras está pendiente, no aparece en `getPartsByBearer*`, no se puede vincular a pases y no admite parches ni cambios de estado. La interfaz muestra al portador un panel con sus piezas pendientes. |
+| L-3 | ✅ Corregido | Si falla el unpin: `202 {pendingUnpin:true}`, la clave del sobre se borra de inmediato y se puede reintentar. |
+| L-4 | ⏳ Pendiente | Chain ID local distinto (31337), clave local separada y comprobación estricta de Anvil en el Makefile. |
+| Pendiente de validación: bandeja del especialista sin paginar | ✅ Mitigado | Vistas paginadas (`getGrantsBySpecialistPage`, `getGrantsByPatientPage`, `getPartsByBearerPage`, `getPendingPartsByBearer`, `getFirmwareHistoryPage`) con un máximo de `MAX_PAGE_SIZE = 100`. La interfaz lee solo las 50 entradas más recientes. Los getters completos se mantienen por compatibilidad. |
+| Hardening: registro nativo de claves de QoreChain | ⏳ Diferido | Publicar en `qorechain.pqc.v1` (`MsgRegisterKEMKey`) exige una transacción Cosmos firmada con ML-DSA que las wallets web no pueden firmar. Se mantiene el directorio del contrato. |

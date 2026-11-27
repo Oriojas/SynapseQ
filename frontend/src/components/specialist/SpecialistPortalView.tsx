@@ -381,12 +381,15 @@ export function SpecialistPortalView(
               className="inline-flex items-center gap-1 px-2 py-1 rounded bg-reb-surface-card/70 hover:bg-reb-surface-card border border-reb-border hover:border-reb-mint/50 text-reb-text-light font-mono text-[10px] font-semibold transition-all active:scale-95 cursor-pointer flex-shrink-0"
               title={
                 keySource === 'wallet'
-                  ? tr('Re-derive from wallet', 'Re-derivar desde wallet')
-                  : tr('Derive / generate key', 'Derivar / generar clave')
+                  ? tr(
+                      'Rotate: derive a NEW key version from your wallet (publish it afterwards). Old passes still open.',
+                      'Rotar: deriva una NUEVA versión de clave desde tu wallet (luego publícala). Los pases anteriores se siguen abriendo.'
+                    )
+                  : tr('Derive your key from your wallet (or an ephemeral one without wallet)', 'Deriva tu clave desde tu wallet (o una efímera sin wallet)')
               }
             >
               <RefreshCw className="w-3 h-3 text-reb-mint" />
-              <span>{tr('Re-derive', 'Re-derivar')}</span>
+              <span>{keySource === 'wallet' ? tr('Rotate', 'Rotar') : tr('Derive', 'Derivar')}</span>
             </button>
           </div>
 

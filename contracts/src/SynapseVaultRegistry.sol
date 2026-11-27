@@ -59,6 +59,8 @@ contract SynapseVaultRegistry {
     error PqcUnsupportedAlgorithm(uint8 algorithmId);
     error PqcSignatureInvalid();
     error InvalidSignatureLength(uint256 length);
+    error PartNotAccepted();
+    error PartAlreadyAccepted();
 
     // =========================================================================
     // Enums & Structs
@@ -164,6 +166,9 @@ contract SynapseVaultRegistry {
     /// @notice Domain tag of the message a manufacturer signs for each firmware version.
     string public constant FIRMWARE_ATTESTATION_DOMAIN = "SynapseQ:firmware-attestation:v1";
 
+    /// @notice Upper bound of every paginated view (keeps eth_call gas bounded, audit hardening).
+    uint256 public constant MAX_PAGE_SIZE = 100;
+
     /// @notice When true, the manufacturer's registered ML-DSA key must have proven possession
     ///         (recommended by QoreChain: "registered" alone does not prove control of the key).
     bool public immutable requirePossessionProof;
@@ -185,6 +190,17 @@ contract SynapseVaultRegistry {
 
     /// @dev On-chain ML-KEM-1024 public key directory.
     mapping(address => bytes) private _kemPublicKeys;
+
+    /// @notice Audit M-3: version of each account's ML-KEM key. Every registerKemPublicKey bumps it,
+    ///         so clients derive key `version` from a SIWE message and can re-derive older versions.
+    mapping(address => uint32) public kemKeyVersion;
+
+    /// @dev Audit L-1: a registered part stays PENDING until its bearer accepts it. Pending parts are
+    ///      not in the bearer's inventory, cannot be linked to passes and cannot be mutated.
+    mapping(bytes32 => bool) private _partAccepted;
+    mapping(address => bytes32[]) private _pendingParts;
+    /// @dev index + 1 of a part inside _pendingParts[bearer] (0 = not pending), for O(1) removal.
+    mapping(bytes32 => uint256) private _pendingIndex;
 
     // =========================================================================
     // Events
@@ -233,7 +249,15 @@ contract SynapseVaultRegistry {
         bytes32 indexed partId, PartStatus oldStatus, PartStatus newStatus, uint64 timestamp
     );
 
-    event KemPublicKeyRegistered(address indexed account, uint256 keyLength, uint64 timestamp);
+    event KemPublicKeyRegistered(
+        address indexed account, uint32 indexed version, uint256 keyLength, uint64 timestamp
+    );
+
+    event PartAccepted(bytes32 indexed partId, address indexed bearer);
+
+    event PartRejected(
+        bytes32 indexed partId, address indexed bearer, address indexed manufacturer
+    );
 
     // =========================================================================
     // Modifiers
@@ -311,6 +335,7 @@ contract SynapseVaultRegistry {
             BionicPart storage part = _bionicParts[linkedPartId];
             if (part.bearer == address(0)) revert PartNotFound();
             if (part.bearer != msg.sender) revert Unauthorized();
+            if (!_partAccepted[linkedPartId]) revert PartNotAccepted();
         }
 
         // casting to 'uint64' is safe: block.timestamp fits in uint64 and duration <= 365 days
@@ -435,6 +460,40 @@ contract SynapseVaultRegistry {
         return _patientGrants[patient];
     }
 
+    /// @notice Paginated inbox of a specialist (oldest first). Prefer it over the unbounded getter:
+    ///         anyone can address grants to a specialist, so the full list can grow without limit.
+    function getGrantsBySpecialistPage(address specialist, uint256 offset, uint256 limit)
+        external
+        view
+        returns (bytes32[] memory page, uint256 total)
+    {
+        return _page(_specialistGrants[specialist], offset, limit);
+    }
+
+    function getGrantsByPatientPage(address patient, uint256 offset, uint256 limit)
+        external
+        view
+        returns (bytes32[] memory page, uint256 total)
+    {
+        return _page(_patientGrants[patient], offset, limit);
+    }
+
+    function _page(bytes32[] storage list, uint256 offset, uint256 limit)
+        private
+        view
+        returns (bytes32[] memory page, uint256 total)
+    {
+        total = list.length;
+        if (offset >= total || limit == 0) return (new bytes32[](0), total);
+        uint256 n = total - offset;
+        if (n > limit) n = limit;
+        if (n > MAX_PAGE_SIZE) n = MAX_PAGE_SIZE;
+        page = new bytes32[](n);
+        for (uint256 i = 0; i < n; i++) {
+            page[i] = list[offset + i];
+        }
+    }
+
     // =========================================================================
     // Module 2: Cyber-Human HBOM & Firmware Traceability
     // =========================================================================
@@ -478,7 +537,7 @@ contract SynapseVaultRegistry {
         part.modelName = modelName;
         part.serialNumber = serialNumber;
 
-        _bearerParts[bearer].push(partId);
+        _addPendingPart(bearer, partId);
         _firmwareHistory[partId].push(
             FirmwareRecord({
                 updatedBy: msg.sender,
@@ -507,6 +566,7 @@ contract SynapseVaultRegistry {
         BionicPart storage part = _bionicParts[partId];
         if (part.bearer == address(0)) revert PartNotFound();
         if (msg.sender != part.manufacturer) revert Unauthorized();
+        if (!_partAccepted[partId]) revert PartNotAccepted();
         if (part.status == PartStatus.DECOMMISSIONED) revert PartDecommissioned();
         if (newFirmwareHash == bytes32(0)) revert InvalidHash();
 
@@ -615,6 +675,7 @@ contract SynapseVaultRegistry {
         external
         onlyPartBearer(partId)
     {
+        if (!_partAccepted[partId]) revert PartNotAccepted();
         BionicPart storage part = _bionicParts[partId];
         PartStatus oldStatus = part.status;
         if (oldStatus == PartStatus.DECOMMISSIONED) revert PartDecommissioned();
@@ -625,6 +686,91 @@ contract SynapseVaultRegistry {
         part.lastUpdatedAt = nowTs;
 
         emit PartStatusChanged(partId, oldStatus, newStatus, nowTs);
+    }
+
+    /**
+     * @notice Audit L-1: the bearer confirms a part registered in their name. Only then does it
+     *         join their inventory and become linkable to passes.
+     */
+    function acceptPart(bytes32 partId) external onlyPartBearer(partId) {
+        if (_partAccepted[partId]) revert PartAlreadyAccepted();
+        _removePendingPart(msg.sender, partId);
+        _partAccepted[partId] = true;
+        _bearerParts[msg.sender].push(partId);
+        emit PartAccepted(partId, msg.sender);
+    }
+
+    /**
+     * @notice Audit L-1: the bearer refuses a part registered in their name. The part and its
+     *         history are erased, so a legitimate manufacturer may register it again.
+     */
+    function rejectPart(bytes32 partId) external onlyPartBearer(partId) {
+        if (_partAccepted[partId]) revert PartAlreadyAccepted();
+        address manufacturer = _bionicParts[partId].manufacturer;
+        _removePendingPart(msg.sender, partId);
+        delete _bionicParts[partId];
+        delete _firmwareHistory[partId];
+        emit PartRejected(partId, msg.sender, manufacturer);
+    }
+
+    function isPartAccepted(bytes32 partId) external view returns (bool) {
+        return _partAccepted[partId];
+    }
+
+    function _addPendingPart(address bearer, bytes32 partId) private {
+        _pendingParts[bearer].push(partId);
+        _pendingIndex[partId] = _pendingParts[bearer].length;
+    }
+
+    /// @dev O(1) swap-and-pop removal from the bearer's pending list.
+    function _removePendingPart(address bearer, bytes32 partId) private {
+        bytes32[] storage list = _pendingParts[bearer];
+        uint256 idx = _pendingIndex[partId];
+        uint256 last = list.length;
+        if (idx != last) {
+            bytes32 moved = list[last - 1];
+            list[idx - 1] = moved;
+            _pendingIndex[moved] = idx;
+        }
+        list.pop();
+        delete _pendingIndex[partId];
+    }
+
+    /// @notice Parts registered in the bearer's name that still await acceptPart / rejectPart.
+    function getPendingPartsByBearer(address bearer, uint256 offset, uint256 limit)
+        external
+        view
+        returns (bytes32[] memory page, uint256 total)
+    {
+        return _page(_pendingParts[bearer], offset, limit);
+    }
+
+    /// @notice Accepted parts of a bearer, paginated.
+    function getPartsByBearerPage(address bearer, uint256 offset, uint256 limit)
+        external
+        view
+        returns (bytes32[] memory page, uint256 total)
+    {
+        return _page(_bearerParts[bearer], offset, limit);
+    }
+
+    /// @notice Firmware history of a part, paginated (oldest first).
+    function getFirmwareHistoryPage(bytes32 partId, uint256 offset, uint256 limit)
+        external
+        view
+        returns (FirmwareRecord[] memory page, uint256 total)
+    {
+        if (_bionicParts[partId].bearer == address(0)) revert PartNotFound();
+        FirmwareRecord[] storage list = _firmwareHistory[partId];
+        total = list.length;
+        if (offset >= total || limit == 0) return (new FirmwareRecord[](0), total);
+        uint256 n = total - offset;
+        if (n > limit) n = limit;
+        if (n > MAX_PAGE_SIZE) n = MAX_PAGE_SIZE;
+        page = new FirmwareRecord[](n);
+        for (uint256 i = 0; i < n; i++) {
+            page[i] = list[offset + i];
+        }
     }
 
     function getBionicPart(bytes32 partId) external view returns (BionicPart memory) {
@@ -646,13 +792,16 @@ contract SynapseVaultRegistry {
     // =========================================================================
 
     /**
-     * @notice Registers or rotates the caller's ML-KEM-1024 public key (1568 bytes).
+     * @notice Registers or rotates the caller's ML-KEM-1024 public key (1568 bytes). Each call bumps
+     *         kemKeyVersion[msg.sender] (audit M-3), so clients know which key version to derive.
      */
     function registerKemPublicKey(bytes calldata pubKey) external {
         if (pubKey.length != ML_KEM_1024_PUBLIC_KEY_BYTES) revert InvalidKemPublicKey();
         _kemPublicKeys[msg.sender] = pubKey;
+        uint32 version = kemKeyVersion[msg.sender] + 1;
+        kemKeyVersion[msg.sender] = version;
         // forge-lint: disable-next-line(unsafe-typecast)
-        emit KemPublicKeyRegistered(msg.sender, pubKey.length, uint64(block.timestamp));
+        emit KemPublicKeyRegistered(msg.sender, version, pubKey.length, uint64(block.timestamp));
     }
 
     function getKemPublicKey(address account) external view returns (bytes memory) {

@@ -3,11 +3,12 @@ import { isAddress, verifyMessage, type Address } from "viem";
 import { buildGatewayAuthMessage, type GatewayAuthAction } from "../../sdk/src/gatewayClient.js";
 
 const NONCE_TTL_MS = 60_000; // 60 seconds single-use window
-const MAX_PENDING_PER_ADDRESS = 5;
+const MAX_PENDING_PER_REQUESTER = 5;
 const MAX_PENDING_TOTAL = 10_000;
 
 interface PendingNonce {
   readonly address: string;
+  readonly requesterKey: string;
   readonly expiresAt: number;
 }
 
@@ -24,30 +25,42 @@ export class AuthError extends Error {
 /**
  * Manages single-use authentication nonces and verifies EVM wallet signatures over a message bound
  * to action, wallet, chain ID, nonce and recordId (prevents eth_call spoofing and replays).
- * Pending nonces are capped per address and globally so the endpoint cannot exhaust memory.
+ * Pending nonces are capped per requester IP (not by unauthenticated target address, preventing
+ * targeted wallet lockout DoS) and globally to bound memory usage.
  */
 export class GatewayAuthService {
   private readonly nonces = new Map<string, PendingNonce>();
-  private readonly pendingByAddress = new Map<string, number>();
+  private readonly pendingByRequester = new Map<string, number>();
 
   constructor(private readonly chainId: number) {}
 
-  public issueNonce(address: string): { nonce: string; expiresAt: number; chainId: number } {
+  public issueNonce(
+    address: string,
+    requesterKey: string = "local"
+  ): { nonce: string; expiresAt: number; chainId: number } {
     if (!isAddress(address)) {
       throw new AuthError("Invalid EVM wallet address.");
     }
     this.pruneExpired();
-    const normalized = address.toLowerCase();
-    if ((this.pendingByAddress.get(normalized) ?? 0) >= MAX_PENDING_PER_ADDRESS) {
-      throw new AuthError("Too many pending nonces for this address. Retry in a minute.", 429);
+    const normalizedAddress = address.toLowerCase();
+    const normalizedRequester = requesterKey || "local";
+    if ((this.pendingByRequester.get(normalizedRequester) ?? 0) >= MAX_PENDING_PER_REQUESTER) {
+      throw new AuthError("Too many pending nonces from this client. Retry in a minute.", 429);
     }
     if (this.nonces.size >= MAX_PENDING_TOTAL) {
       throw new AuthError("Gateway is busy. Retry in a minute.", 429);
     }
     const nonce = randomBytes(16).toString("hex");
     const expiresAt = Date.now() + NONCE_TTL_MS;
-    this.nonces.set(nonce, { address: normalized, expiresAt });
-    this.pendingByAddress.set(normalized, (this.pendingByAddress.get(normalized) ?? 0) + 1);
+    this.nonces.set(nonce, {
+      address: normalizedAddress,
+      requesterKey: normalizedRequester,
+      expiresAt,
+    });
+    this.pendingByRequester.set(
+      normalizedRequester,
+      (this.pendingByRequester.get(normalizedRequester) ?? 0) + 1
+    );
     return { nonce, expiresAt, chainId: this.chainId };
   }
 
@@ -105,9 +118,9 @@ export class GatewayAuthService {
 
   private consume(nonce: string, entry: PendingNonce): void {
     this.nonces.delete(nonce);
-    const left = (this.pendingByAddress.get(entry.address) ?? 1) - 1;
-    if (left <= 0) this.pendingByAddress.delete(entry.address);
-    else this.pendingByAddress.set(entry.address, left);
+    const left = (this.pendingByRequester.get(entry.requesterKey) ?? 1) - 1;
+    if (left <= 0) this.pendingByRequester.delete(entry.requesterKey);
+    else this.pendingByRequester.set(entry.requesterKey, left);
   }
 
   private pruneExpired(): void {

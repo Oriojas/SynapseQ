@@ -49,6 +49,9 @@ export default defineRailway(() => {
     env: {
       NODE_ENV: "production",
       GATEWAY_HOST: "0.0.0.0", // PORT is injected by Railway (GATEWAY_PORT left unset)
+      // Railway's edge proxy is the TCP peer of every request: trust exactly 1 hop of
+      // X-Forwarded-For so per-client rate limits do not collapse into one global bucket.
+      TRUST_PROXY_HOPS: "1",
       QORECHAIN_RPC_URL: DIANA_EVM_RPC,
       QORECHAIN_CHAIN_ID: DIANA_CHAIN_ID,
       QORECHAIN_REST_URL: DIANA_REST,

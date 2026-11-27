@@ -242,11 +242,13 @@ SynapseQ/
 * `extendAccess(recordId, extraSeconds)`: Extiende un pase **activo** (no revive pases vencidos, revocados o apagados por Kill-Switch).
 * `revokeAccess(recordId)`: Revoca instantáneamente un pase específico.
 * `emergencyRevokeAll()`: **Kill-Switch** $O(1)$ que incrementa la época del paciente e invalida instantáneamente todos sus pases previos (~45k gas sin importar cuántos pases existan).
-* `isAccessValid(recordId)` / `getGrantMetadata(recordId)` / `getGrantsBySpecialist(specialist)`: Consultadas por el Key-Release Gateway y por la bandeja on-chain del especialista.
+* `isAccessValid(recordId)` / `getGrantMetadata(recordId)`: consultadas por el Key-Release Gateway.
+* `getGrantsBySpecialistPage(specialist, offset, limit)` / `getGrantsByPatientPage(...)`: listas paginadas (máximo `MAX_PAGE_SIZE = 100` por página) que usa la bandeja on-chain del especialista. Cualquiera puede dirigir pases a un especialista, así que la interfaz solo lee los 50 más recientes.
 
 ### Módulo 2: Registro HBOM & Firmware Biónico
 * `registerBionicPart(bearer, zone, modelName, serialNumber, firmwareHash, calibrationHash, pqcSignature) → partId`: Lo llama el fabricante (`msg.sender`); `partId = computePartId(fabricante, serial)`. Guarda `keccak256` de la firma `ML-DSA-87` y emite la firma completa en `FirmwareAttestation`.
 * `logFirmwareUpdate(partId, newFirmwareHash, newCalibrationHash, pqcSignature)`: Parches de firmware (solo el fabricante).
+* **Consentimiento del portador:** la pieza registrada queda **pendiente** hasta que el portador llama a `acceptPart(partId)`. Con `rejectPart(partId)` la rechaza y se borra junto con su historial. Las piezas pendientes no aparecen en `getPartsByBearerPage`, no se pueden vincular a pases y no admiten parches ni cambios de estado (`getPendingPartsByBearer` las lista).
 * `updatePartStatus(partId, newStatus)`: Cambia el estado operativo; `DECOMMISSIONED` es terminal.
 * **Verificación on-chain de la firma `ML-DSA-87` (`pqcVerify`):** `registerBionicPart` y `logFirmwareUpdate` obtienen la clave registrada del fabricante con el precompilado `pqcKeyStatus(msg.sender)` (`0x…0a02`) y verifican la firma con `pqcVerify` (`0x…0a01`). El mensaje firmado es `firmwareAttestationMessage(partId, version, firmwareHash, calibrationHash)`, ligado a chain ID, contrato, pieza y versión (no se puede reutilizar). Si el precompilado no responde (Anvil sin mock, mainnet), el contrato **falla cerrado** (`PqcUnavailable`). `requirePossessionProof` (constructor, `REQUIRE_PQC_POSSESSION`) exige además prueba de posesión de la clave.
 
@@ -268,6 +270,7 @@ Anvil (incluido `anvil --fork-url https://evm-testnet.qore.host`) **no ejecuta l
 
 ### Módulo 3: Directorio On-Chain de Claves Públicas `ML-KEM-1024` (QoreChain PKI)
 * `registerKemPublicKey(bytes calldata pubKey)`: Publica on-chain la clave pública `ML-KEM-1024` (`1,568 bytes` NIST FIPS 203) o la llave de destinatario híbrida QoreSeal (`1,720 bytes`, `ML-KEM-1024 + X25519`) del médico o bio-ingeniero.
+* `kemKeyVersion(account)`: versión de la clave publicada; sube con cada `registerKemPublicKey`. La dApp deriva la clave versión *n* de una firma SIWE ligada a dominio, cuenta, chain ID, contrato y versión, y puede rotarla.
 * `getKemPublicKey(address account)` / `hasKemPublicKey(address account)`: Resuelve directamente desde QoreChain la llave pública post-cuántica de cualquier especialista antes de cifrar.
 
 ---

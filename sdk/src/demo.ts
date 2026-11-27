@@ -130,6 +130,22 @@ async function main() {
   console.log(
     `  - registerBionicPart: ok (ML-DSA-87 ${registered.signatureBytes} B verified on-chain, gas ${registered.gasUsed}) tx ${registered.hash}`
   );
+  // Audit L-1: the part stays PENDING until the bearer (patient) accepts it on-chain
+  const pendingBefore = await publicClient.readContract({
+    address: CONTRACT_ADDRESS,
+    abi: SYNAPSE_VAULT_ABI,
+    functionName: "isPartAccepted",
+    args: [partId],
+  });
+  await send(
+    await walletFor(patient).writeContract({
+      address: CONTRACT_ADDRESS,
+      abi: SYNAPSE_VAULT_ABI,
+      functionName: "acceptPart",
+      args: [partId],
+    }),
+    `acceptPart by bearer (was accepted=${pendingBefore})`
+  );
 
   // 3. Patient reads the specialist key FROM CHAIN, encrypts locally, pins via gateway
   console.log("\n[3/7] Patient encrypts with the specialist's on-chain ML-KEM key and pins via gateway...");

@@ -119,6 +119,20 @@ contract SynapseVaultRegistryTest is Test {
         );
     }
 
+    /// @dev Registers SERIAL for `bearer` and has the bearer accept it (audit L-1 two-step flow).
+    function _registerAccepted(address bearer) internal returns (bytes32 partId) {
+        partId = _registerPart(bearer);
+        vm.prank(bearer);
+        vault.acceptPart(partId);
+    }
+
+    /// @dev Registers `serial` for patient with a valid attestation; the part stays PENDING.
+    function _registerPendingSerial(string memory serial) internal returns (bytes32 partId) {
+        partId = vault.computePartId(manufacturer, serial);
+        bytes memory sig = _attest(manufacturer, partId, 1, FW_V1, CALIBRATION_HASH, 7);
+        _register(manufacturer, serial, sig);
+    }
+
     /// @dev External on purpose: decoding the full BionicPart struct in its own call frame
     ///      avoids a via_ir "stack too deep" in the test contract.
     function partSummary(bytes32 partId)
@@ -264,7 +278,7 @@ contract SynapseVaultRegistryTest is Test {
     }
 
     function test_EmergencyKillSwitchRevokesAllActivePasses() public {
-        bytes32 partId = _registerPart(patient);
+        bytes32 partId = _registerAccepted(patient);
         bytes32 mri = _grant(SALT_MRI, bytes32(0), doctor, 24 hours);
         bytes32 tele = _grant(SALT_TELEMETRY, partId, bioEngineer, 2 hours);
 
@@ -302,7 +316,7 @@ contract SynapseVaultRegistryTest is Test {
     // =========================================================================
 
     function test_RegisterBionicPartAndUpdateFirmware() public {
-        bytes32 partId = _registerPart(patient);
+        bytes32 partId = _registerAccepted(patient);
         assertEq(partId, vault.computePartId(manufacturer, SERIAL));
 
         (address bearer, address manuf, uint32 fwVersion, bytes32 sigHash) =
@@ -327,7 +341,7 @@ contract SynapseVaultRegistryTest is Test {
         bytes32 fakeId = vault.computePartId(attacker, SERIAL);
         bytes memory atkSig = _attest(attacker, fakeId, 1, FW_V1, CALIBRATION_HASH, 9);
         bytes32 fake = _register(attacker, SERIAL, atkSig);
-        bytes32 real = _registerPart(patient);
+        bytes32 real = _registerAccepted(patient);
         assertTrue(fake != real);
         (, address realManufacturer,,) = this.partSummary(real);
         assertEq(realManufacturer, manufacturer);
@@ -357,7 +371,7 @@ contract SynapseVaultRegistryTest is Test {
 
     /// The v1 signature cannot be replayed to push v2 (version is part of the message).
     function test_PqcFirmwareSignatureNotReplayable() public {
-        bytes32 partId = _registerPart(patient);
+        bytes32 partId = _registerAccepted(patient);
         vm.prank(manufacturer);
         vm.expectRevert(SynapseVaultRegistry.PqcSignatureInvalid.selector);
         vault.logFirmwareUpdate(partId, FW_V1, CALIBRATION_HASH, _sig(1));
@@ -398,7 +412,7 @@ contract SynapseVaultRegistryTest is Test {
     function test_PqcPossessionOptionalWhenDisabled() public {
         vault = new SynapseVaultRegistry(false);
         _registerPqKey(manufacturer, false);
-        bytes32 partId = _registerPart(patient);
+        bytes32 partId = _registerAccepted(patient);
         assertEq(partId, vault.computePartId(manufacturer, SERIAL));
     }
 
@@ -446,7 +460,7 @@ contract SynapseVaultRegistryTest is Test {
 
     /// Regression (A2): the bearer can no longer push firmware without the manufacturer.
     function test_OnlyManufacturerCanUpdateFirmware() public {
-        bytes32 partId = _registerPart(patient);
+        bytes32 partId = _registerAccepted(patient);
 
         vm.prank(attacker);
         vm.expectRevert(SynapseVaultRegistry.Unauthorized.selector);
@@ -458,7 +472,7 @@ contract SynapseVaultRegistryTest is Test {
     }
 
     function test_DecommissionedPartBlocksFirmwareUpdates() public {
-        bytes32 partId = _registerPart(patient);
+        bytes32 partId = _registerAccepted(patient);
         vm.prank(patient);
         vault.updatePartStatus(partId, SynapseVaultRegistry.PartStatus.DECOMMISSIONED);
 
@@ -468,7 +482,7 @@ contract SynapseVaultRegistryTest is Test {
     }
 
     function test_DecommissionedIsTerminal() public {
-        bytes32 partId = _registerPart(patient);
+        bytes32 partId = _registerAccepted(patient);
         vm.startPrank(patient);
         vault.updatePartStatus(partId, SynapseVaultRegistry.PartStatus.DECOMMISSIONED);
         vm.expectRevert(SynapseVaultRegistry.PartDecommissioned.selector);
@@ -477,7 +491,7 @@ contract SynapseVaultRegistryTest is Test {
     }
 
     function test_CannotLinkPassToAnotherBearersPart() public {
-        bytes32 partId = _registerPart(patient);
+        bytes32 partId = _registerAccepted(patient);
         vm.prank(attacker);
         vm.expectRevert(SynapseVaultRegistry.Unauthorized.selector);
         vault.grantTimedAccess(
@@ -504,6 +518,201 @@ contract SynapseVaultRegistryTest is Test {
             SynapseVaultRegistry.RecordDomain.CLINICAL,
             tooLong
         );
+    }
+
+    // =========================================================================
+    // Audit L-1: bearer consent (pending -> accepted / rejected)
+    // =========================================================================
+
+    function test_RegisteredPartStaysPendingUntilAccepted() public {
+        bytes32 partId = _registerPart(patient);
+
+        assertFalse(vault.isPartAccepted(partId));
+        (bytes32[] memory inventory, uint256 invTotal) = vault.getPartsByBearerPage(patient, 0, 10);
+        assertEq(invTotal, 0);
+        assertEq(inventory.length, 0);
+        (bytes32[] memory pending, uint256 pendingTotal) =
+            vault.getPendingPartsByBearer(patient, 0, 10);
+        assertEq(pendingTotal, 1);
+        assertEq(pending[0], partId);
+
+        // a pending part cannot be linked to a pass, mutated by the bearer or patched by the OEM
+        vm.prank(patient);
+        vm.expectRevert(SynapseVaultRegistry.PartNotAccepted.selector);
+        vault.grantTimedAccess(
+            SALT_TELEMETRY,
+            CONTENT_HASH,
+            ENVELOPE_HASH,
+            partId,
+            bioEngineer,
+            SynapseVaultRegistry.RecordDomain.BIONIC_TELEMETRY,
+            1 hours
+        );
+        vm.prank(patient);
+        vm.expectRevert(SynapseVaultRegistry.PartNotAccepted.selector);
+        vault.updatePartStatus(partId, SynapseVaultRegistry.PartStatus.MAINTENANCE);
+        vm.prank(manufacturer);
+        vm.expectRevert(SynapseVaultRegistry.PartNotAccepted.selector);
+        vault.logFirmwareUpdate(partId, FW_V2, CALIBRATION_HASH, _sig(2));
+
+        // after acceptance it joins the inventory and leaves the pending list
+        vm.prank(patient);
+        vault.acceptPart(partId);
+        assertTrue(vault.isPartAccepted(partId));
+        (inventory, invTotal) = vault.getPartsByBearerPage(patient, 0, 10);
+        assertEq(invTotal, 1);
+        assertEq(inventory[0], partId);
+        (, pendingTotal) = vault.getPendingPartsByBearer(patient, 0, 10);
+        assertEq(pendingTotal, 0);
+        assertTrue(vault.isAccessValid(_grant(SALT_TELEMETRY, partId, bioEngineer, 1 hours)));
+    }
+
+    function test_OnlyBearerCanAcceptOrReject() public {
+        bytes32 partId = _registerPart(patient);
+        vm.prank(attacker);
+        vm.expectRevert(SynapseVaultRegistry.Unauthorized.selector);
+        vault.acceptPart(partId);
+        vm.prank(manufacturer);
+        vm.expectRevert(SynapseVaultRegistry.Unauthorized.selector);
+        vault.acceptPart(partId);
+        vm.prank(attacker);
+        vm.expectRevert(SynapseVaultRegistry.Unauthorized.selector);
+        vault.rejectPart(partId);
+    }
+
+    function test_CannotAcceptTwiceOrRejectAccepted() public {
+        bytes32 partId = _registerAccepted(patient);
+        vm.startPrank(patient);
+        vm.expectRevert(SynapseVaultRegistry.PartAlreadyAccepted.selector);
+        vault.acceptPart(partId);
+        vm.expectRevert(SynapseVaultRegistry.PartAlreadyAccepted.selector);
+        vault.rejectPart(partId);
+        vm.stopPrank();
+    }
+
+    /// The unwanted part is erased: it never reaches the inventory and the OEM may register again.
+    function test_RejectErasesPartAndAllowsReRegistration() public {
+        bytes32 partId = _registerPart(patient);
+        vm.prank(patient);
+        vault.rejectPart(partId);
+
+        vm.expectRevert(SynapseVaultRegistry.PartNotFound.selector);
+        vault.getBionicPart(partId);
+        (, uint256 pendingTotal) = vault.getPendingPartsByBearer(patient, 0, 10);
+        assertEq(pendingTotal, 0);
+        (, uint256 invTotal) = vault.getPartsByBearerPage(patient, 0, 10);
+        assertEq(invTotal, 0);
+
+        bytes32 again = _registerPart(patient);
+        assertEq(again, partId);
+        assertFalse(vault.isPartAccepted(again));
+    }
+
+    /// Swap-and-pop keeps the pending list consistent whatever order parts are resolved in.
+    function test_PendingListSwapAndPop() public {
+        bytes32 a = _registerPendingSerial("SN-A");
+        bytes32 b = _registerPendingSerial("SN-B");
+        bytes32 c = _registerPendingSerial("SN-C");
+
+        vm.prank(patient);
+        vault.acceptPart(a); // removes the head
+        (bytes32[] memory pending, uint256 total) = vault.getPendingPartsByBearer(patient, 0, 10);
+        assertEq(total, 2);
+        assertTrue((pending[0] == b && pending[1] == c) || (pending[0] == c && pending[1] == b));
+
+        vm.prank(patient);
+        vault.rejectPart(c);
+        (pending, total) = vault.getPendingPartsByBearer(patient, 0, 10);
+        assertEq(total, 1);
+        assertEq(pending[0], b);
+
+        vm.prank(patient);
+        vault.acceptPart(b);
+        (, total) = vault.getPendingPartsByBearer(patient, 0, 10);
+        assertEq(total, 0);
+        (, uint256 inv) = vault.getPartsByBearerPage(patient, 0, 10);
+        assertEq(inv, 2);
+    }
+
+    // =========================================================================
+    // Audit M-3: on-chain ML-KEM key version
+    // =========================================================================
+
+    function test_KemKeyVersionBumpsOnEveryRotation() public {
+        bytes memory k1 = new bytes(1568);
+        bytes memory k2 = new bytes(1568);
+        k2[0] = 0x02;
+        assertEq(vault.kemKeyVersion(doctor), 0);
+
+        vm.prank(doctor);
+        vault.registerKemPublicKey(k1);
+        assertEq(vault.kemKeyVersion(doctor), 1);
+
+        vm.prank(doctor);
+        vault.registerKemPublicKey(k2);
+        assertEq(vault.kemKeyVersion(doctor), 2);
+        assertEq(vault.getKemPublicKey(doctor)[0], bytes1(0x02));
+        assertEq(vault.kemKeyVersion(patient), 0); // per account
+    }
+
+    // =========================================================================
+    // Pagination (bounded eth_call gas)
+    // =========================================================================
+
+    function test_GrantPagination() public {
+        bytes32[] memory ids = new bytes32[](5);
+        for (uint256 i = 0; i < 5; i++) {
+            ids[i] = _grant(bytes32(i + 1), bytes32(0), doctor, 1 hours);
+        }
+        (bytes32[] memory page, uint256 total) = vault.getGrantsBySpecialistPage(doctor, 0, 2);
+        assertEq(total, 5);
+        assertEq(page.length, 2);
+        assertEq(page[0], ids[0]);
+        assertEq(page[1], ids[1]);
+
+        (page,) = vault.getGrantsBySpecialistPage(doctor, 4, 10);
+        assertEq(page.length, 1);
+        assertEq(page[0], ids[4]);
+
+        (page, total) = vault.getGrantsBySpecialistPage(doctor, 10, 1);
+        assertEq(page.length, 0);
+        assertEq(total, 5);
+
+        (page,) = vault.getGrantsBySpecialistPage(doctor, 0, 0);
+        assertEq(page.length, 0);
+
+        (page, total) = vault.getGrantsByPatientPage(patient, 1, 3);
+        assertEq(total, 5);
+        assertEq(page.length, 3);
+        assertEq(page[0], ids[1]);
+    }
+
+    function test_PageSizeIsCapped() public {
+        uint256 cap = vault.MAX_PAGE_SIZE();
+        for (uint256 i = 0; i < cap + 5; i++) {
+            _grant(bytes32(i + 1), bytes32(0), doctor, 1 hours);
+        }
+        (bytes32[] memory page, uint256 total) =
+            vault.getGrantsBySpecialistPage(doctor, 0, type(uint256).max);
+        assertEq(total, cap + 5);
+        assertEq(page.length, cap);
+    }
+
+    function test_FirmwareHistoryPagination() public {
+        bytes32 partId = _registerAccepted(patient);
+        bytes memory sigV2 = _attest(manufacturer, partId, 2, FW_V2, CALIBRATION_HASH, 2);
+        vm.prank(manufacturer);
+        vault.logFirmwareUpdate(partId, FW_V2, CALIBRATION_HASH, sigV2);
+
+        (SynapseVaultRegistry.FirmwareRecord[] memory page, uint256 total) =
+            vault.getFirmwareHistoryPage(partId, 1, 5);
+        assertEq(total, 2);
+        assertEq(page.length, 1);
+        assertEq(page[0].version, 2);
+        assertEq(page[0].firmwareHash, FW_V2);
+
+        vm.expectRevert(SynapseVaultRegistry.PartNotFound.selector);
+        vault.getFirmwareHistoryPage(keccak256("missing"), 0, 5);
     }
 
     // =========================================================================
