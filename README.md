@@ -263,7 +263,7 @@ sequenceDiagram
     Note over P,QC: B. Post-quantum sealing and ephemeral pass (envelope and CID never go in calldata)
     S->>QC: registerKemPublicKey(ML-KEM-1024 key / 1,720 B hybrid key)
     P->>QC: getKemPublicKey(specialist) + checks the scoped EVM window
-    P->>SDK: Encrypts payload (AES-256-GCM); contentHash = SHAKE-256(ciphertext)
+    P->>SDK: Encrypts payload (AES-256-GCM), contentHash = SHAKE-256(ciphertext)
     P->>SDK: Seals the data key with QoreSeal -> envelope + envelopeHash
     P->>GW: POST /api/storage/pin (encrypted blob)
     GW-->>P: Returns ipfsCID
