@@ -1,152 +1,228 @@
-# 🤖🧬 `AI_USAGE.md` — Ingeniería AI-Native Multi-Agente en SynapseQ
+# `AI_USAGE.md` — How AI Was Used to Build SynapseQ
 
 [![Built on QoreChain](https://build.qorechain.io/badge/synapseq.svg)](https://build.qorechain.io/p/synapseq)
-[![AI-Native Track](https://img.shields.io/badge/QoreChain%20Track-AI--Native%20Engineering-A855F7?style=for-the-badge)](https://build.qorechain.io/es/projects)
-[![Orchestration](https://img.shields.io/badge/Orchestration-Multi--Agent%20Swarm%20%2B%20MCP-00D1B2?style=for-the-badge)](./README.md)
-[![Red-Team Audit](https://img.shields.io/badge/AI%20Red--Team-13%2F13%20PoCs%20Mitigated-A8F0C6?style=for-the-badge)](./docs/informe-revision-key-release-gateway.md)
-[![Design System](https://img.shields.io/badge/UI%2FUX%20Synthesis-Stitch%20MCP%20%2B%20GLSL%203D-F4729B?style=for-the-badge)](./.stitch/designs/)
+[![Special prize](https://img.shields.io/badge/Special%20prize-Best%20AI--Native%20Build-A855F7?style=for-the-badge)](https://build.qorechain.io/en/prizes)
+[![Orchestration](https://img.shields.io/badge/Orchestration-Multi--Agent%20%2B%20MCP-00D1B2?style=for-the-badge)](./README.md)
+[![Red-team round 1](https://img.shields.io/badge/AI%20Red--Team%20Round%201-13%2F13%20Mitigated-A8F0C6?style=for-the-badge)](./docs/informe-revision-key-release-gateway.md)
+[![Audit round 2](https://img.shields.io/badge/Audit%20Round%202-10%20findings%20open-FACC15?style=for-the-badge)](./docs/AUDITORIA-SEGURIDAD.md)
+[![Design](https://img.shields.io/badge/UI%2FUX-Stitch%20MCP%20%2B%20GLSL-F4729B?style=for-the-badge)](./.stitch/designs/)
 
-> **"SynapseQ no utilizó la IA como un simple autocompletado de código: fue concebido, diseñado, auditado mediante ataques adversariales (Red-Teaming) y desplegado en QoreChain Diana Testnet a través de una arquitectura de ingeniería AI-Native orquestada con subagentes especializados, servidores MCP y verificación criptográfica determinista."**
+> SynapseQ did not use AI as autocomplete. AI agents designed, wrote, attacked and audited the system; humans set the direction, reviewed every change and made every commit; and nothing an agent claimed was accepted until a test, an on-chain receipt or a second agent trying to refute it backed it up.
 
----
-
-## 1. Resumen Ejecutivo: ¿Por qué SynapseQ redefine el desarrollo AI-Native?
-
-En el hackathon **QoreChain: Build Before Q-Day**, el mayor riesgo de usar Inteligencia Artificial en criptografía post-cuántica (`ML-KEM-1024`, `ML-DSA-87`) y contratos inteligentes (`Solidity 0.8.24`) es confiar ciegamente en código generado que parece funcional pero contiene vulnerabilidades críticas (como guardar secretos en variables `private` de la EVM, exponer sobres en el `calldata` o simular éxitos en el frontend cuando una transacción revierte).
-
-En **SynapseQ**, adoptamos un paradigma **AI-Native con Verificación Formal y Red-Teaming Adversarial**:
-1. **Orquestación Multi-Agente por Dominio (9 Subagentes Especializados):** Dividimos el sistema en agentes autónomos con roles aislados (*Smart Contracts Engineer*, *PQC SDK & DevOps Engineer*, *Frontend Architect*, *Tactical HUD UI Engineers*) coordinados por un agente principal.
-2. **Diseño Generativo UI/UX conectado a Código vía MCP (`StitchMCP`):** Generamos y evaluamos 3 variantes arquitectónicas completas de interfaz hasta converger en el **Map-First Tactical HUD (Rebecca Glass Edition)** y la **Cinematic Landing v2** con shaders GLSL y túnel sináptico 3D.
-3. **Auditoría Adversarial AI Red-Team vs. AI Blue-Team:** Un agente auditor independiente escribió un script de explotación (`poc.mts`) con **11 vectores de ataque reales** contra nuestra primera versión, descubriendo fugas en `calldata`, lectura de slots `private` con `eth_getStorageAt` y costos de gas de `6.86M`. El equipo y los agentes de ingeniería rediseñaron la arquitectura hacia el **Contrato v2 (Solo Compromisos) + Zero-Trust Key-Release Gateway**, mitigando **13/13 hallazgos** verificados con **36 tests en Foundry** y **4 suites de integración**.
+This document supports the **Best AI-Native Build** special prize of *QoreChain: Build Before Q-Day*. The project itself is described in [`README.md`](./README.md).
 
 ---
 
-## 2. Arquitectura del Pipeline de Desarrollo AI-Native
+## Contents
+
+1. [Summary](#1-summary)
+2. [What a reviewer can check, and where](#2-what-a-reviewer-can-check-and-where)
+3. [Development pipeline](#3-development-pipeline)
+4. [Tools, models and MCP servers](#4-tools-models-and-mcp-servers)
+5. [Case studies](#5-case-studies)
+6. [Human governance and control rules](#6-human-governance-and-control-rules)
+7. [Where AI got it wrong and what we learned](#7-where-ai-got-it-wrong-and-what-we-learned)
+8. [Evidence index](#8-evidence-index)
+
+---
+
+## 1. Summary
+
+The main risk of using AI for post-quantum cryptography (`ML-KEM-1024`, `ML-DSA-87`) and smart contracts (Solidity 0.8.24) is trusting generated code that looks functional but is unsafe: storing secrets in EVM `private` variables, exposing envelopes in calldata, or showing success in the frontend when a transaction reverted. All three happened in this project, and all three were caught by the process described here.
+
+We worked AI-native with **deterministic verification (tests, fuzzing and on-chain receipts) and adversarial red-teaming**:
+
+1. **Multi-agent orchestration by domain (9 specialised sub-agents).** The system was split between agents with isolated roles (smart contracts engineer, PQC SDK and DevOps engineer, frontend architect, HUD UI engineers), coordinated by a main agent.
+2. **Generative UI/UX connected to code through MCP (`StitchMCP`).** We generated and evaluated 3 complete interface architectures before converging on the Map-First Tactical HUD and the landing page with GLSL shaders.
+3. **Adversarial audit, AI red team against AI blue team.** An independent auditor agent wrote an exploit script (`poc.mts`) with **11 attack vectors** against our first version. It found leaks in calldata, readable `private` slots through `eth_getStorageAt`, and a 6.86M gas cost. The team and the engineering agents redesigned the architecture into **contract v2 (commitments only) plus the Zero-Trust Key-Release Gateway**, mitigating **13 of 13 checks of that first round**, verified by 36 Foundry tests and 4 integration suites.
+4. **A second independent audit, published as it came out.** On the already-corrected v2 architecture we ran a full audit with 52 agents ([`docs/AUDITORIA-SEGURIDAD.md`](./docs/AUDITORIA-SEGURIDAD.md), 2026-11-26). It confirmed **10 new findings (1 high, 5 medium, 4 low) that are open at the date of the report**, almost all in the off-chain gateway. We document them as they are: an AI audit that only returns good news is not an audit.
+
+---
+
+## 2. What a reviewer can check, and where
+
+The jury scores by hand and checks the team's claims against the repository and the chain. This table maps each claim in this document to its evidence.
+
+| Claim | How to check it |
+| :--- | :--- |
+| AI audited v1 and forced the redesign to v2 | [`docs/informe-revision-key-release-gateway.md`](./docs/informe-revision-key-release-gateway.md): 11 of 11 vulnerable before, 13 of 13 checks fixed after |
+| A second audit found 10 problems that are still open | [`docs/AUDITORIA-SEGURIDAD.md`](./docs/AUDITORIA-SEGURIDAD.md), table in section 2 |
+| Generated code is validated by tests, not by the agent's word | `make test`: 36 Foundry tests passing, 4 gateway suites, 5-vector Q-Day simulation |
+| `pqcVerify` verification is real, not simulated | Contract `0x0f6c2bbbb4137e7809669C05b075616556A2c2d6` and transaction `0x427672fad7e92681e4debf88386946d598d1c96dc0c8a47f3d520bf7e0a1097f` on Diana (Chain ID 9800) |
+| No agent committed on its own | `git log`: the author of every commit is a team member. Six commits carry Claude's `Co-Authored-By` line, which records AI assistance on that change |
+| The interface was generated and then selected by humans | Three exported variants in [`.stitch/designs/`](./.stitch/designs/) |
+
+> **Scope of the audits in this document.** The two rounds described here are internal audits run with AI agents during development. They are different from the **QCAI audit in two phases** that the Post-Quantum dApp category requires, and they do not replace it. That audit is tracked in [`docs/AUDIT.md`](./docs/AUDIT.md).
+
+---
+
+## 3. Development pipeline
 
 ```mermaid
 flowchart TB
-    subgraph HUMAN["🧠 Dirección Humana & Decisiones de Arquitectura"]
-        TEAM["Equipo SynapseQ (Oscar Riojas · Luis Felipe Marín · Jhon Tejada)"]
+    subgraph HUMAN["Human direction and architecture decisions"]
+        TEAM["SynapseQ team (Oscar Riojas · Luis Felipe Marín · Jhon Tejada)"]
     end
 
-    subgraph ORCH["🤖 Orquestador AI-Native (Google Antigravity IDE + Claude Opus / Gemini)"]
-        COORD["Agente Coordinador Principal (Planificación, Git Flow & Verificación)"]
-        MCP_STITCH["Servidor StitchMCP (Generación de Sistemas de Diseño & Variantes HUD)"]
-        SKILLS["Skills Especializados (Tailwind v4, React Components, Audit & DevOps)"]
+    subgraph ORCH["AI orchestrator (Google Antigravity IDE + Claude Opus / Gemini)"]
+        COORD["Main coordinator agent (planning, git flow and verification)"]
+        MCP_STITCH["StitchMCP server (design systems and HUD variants)"]
+        SKILLS["Agent skills (Tailwind v4, React components, audit and DevOps)"]
     end
 
-    subgraph SWARM["🐝 Enjambre de Subagentes de Ingeniería (Ejecución Paralela)"]
-        AG_SOL["Subagente 1: Smart Contracts Engineer (Foundry, Precompilados 0x0a01/0a02, Fuzzing)"]
-        AG_SDK["Subagente 2: PQC SDK & DevOps Engineer (@qorechain/qoreseal, qoresign, Shamir 2-of-3)"]
-        AG_RED["Subagente 3: AI Red-Team Security Auditor (PoC Exploits, Gas Profiling & Gateway Zero-Trust)"]
-        AG_HUD["Subagentes 4-9: Frontend & 3D Shader Engineers (Tactical GPS HUD + WebGL Synaptic Tunnel)"]
+    subgraph SWARM["Engineering sub-agents (parallel execution)"]
+        AG_SOL["Sub-agent 1: smart contracts engineer (Foundry, precompiles 0x0a01/0a02, fuzzing)"]
+        AG_SDK["Sub-agent 2: PQC SDK and DevOps engineer (QoreSeal, QoreSign, Shamir 2-of-3)"]
+        AG_RED["Sub-agent 3: AI red-team security auditor (PoC exploits, gas profiling, gateway)"]
+        AG_HUD["Sub-agents 4-9: frontend and shader engineers (tactical HUD + WebGL tunnel)"]
     end
 
-    subgraph VERIFY["🛡️ Compuerta de Verificación Determinista (Zero-Hallucination Gate)"]
-        FOUNDRY["36 Foundry Tests + MockQorePqc + Fuzzing 256 runs"]
-        GW_TEST["4 Suites Key-Release Gateway + 5 Vectores Q-Day Defense Sim"]
-        CBOM["Auditoría CycloneDX CBOM v1.6 (make cbom)"]
-        DIANA["Verificación Real en QoreChain Diana Testnet (Chain ID 9800)"]
+    subgraph VERIFY["Deterministic verification gate (tests, CBOM and on-chain receipts)"]
+        FOUNDRY["36 Foundry tests + MockQorePqc + fuzzing"]
+        GW_TEST["4 Key-Release Gateway suites + 5 Q-Day defence vectors"]
+        CBOM["CycloneDX CBOM 1.6 check (make cbom)"]
+        DIANA["Real verification on QoreChain Diana Testnet (Chain ID 9800)"]
     end
 
-    TEAM -->|"Define visión Bio+Cyber, reglas Zero-Hardcoding y aprueba diseños"| COORD
+    TEAM -->|"Defines the vision and the no-hardcoding rule, approves designs"| COORD
     COORD --> MCP_STITCH & SKILLS
-    COORD -->|"Despacha tareas aisladas"| AG_SOL & AG_SDK & AG_RED & AG_HUD
-    AG_SOL & AG_SDK & AG_RED & AG_HUD -->|"Código + Pruebas"| VERIFY
-    VERIFY -->|"Feedback de compilación, gas y recibos on-chain"| COORD
+    COORD -->|"Dispatches isolated tasks"| AG_SOL & AG_SDK & AG_RED & AG_HUD
+    AG_SOL & AG_SDK & AG_RED & AG_HUD -->|"Code + tests"| VERIFY
+    VERIFY -->|"Compiler, gas and receipt feedback"| COORD
 ```
 
 ---
 
-## 3. Herramientas AI-Native, Modelos y Servidores MCP Utilizados
+## 4. Tools, models and MCP servers
 
-| Herramienta / Motor IA | Rol en el Ciclo de Vida de SynapseQ | Impacto Medible en el Repositorio |
+| Tool / model | Role in SynapseQ | Measurable result in the repository |
 | :--- | :--- | :--- |
-| **Google Antigravity (Agentic IDE) + Subagent Swarm** | Orquestación de 9 subagentes paralelos con acceso a terminal, compilador Foundry (`forge`, `anvil`, `cast`) y validación cruzada. | Aceleración de desarrollo modular en 4 paquetes (`contracts/`, `sdk/`, `gateway/`, `frontend/`) manteniendo 0 errores de tipado y formato. |
-| **Claude Opus 4.6 / Sonnet 4.5 (Coding & Red-Team Agents)** | Auditoría adversarial de seguridad, integración con precompilados nativos de QoreChain (`0x...0a01` y `0x...0a02`), ventana EVM acotada y arquitectura del Key-Release Gateway. | Reducción de gas en registro HBOM de **6,860,918 gas a ~442,000 gas** local (`571,648` gas en Diana con `pqcVerify` real) y mitigación de **13/13 hallazgos de seguridad**. |
-| **Stitch MCP (`StitchMCP` Server)** | Generación visual de sistemas de diseño y exploración de 3 arquitecturas minimalistas (*Floating Bio-Dock*, *Map-First Tactical HUD*, *Zen Clinical Bento*). | Exportación de diseños base y HTML/CSS en [`.stitch/designs/`](./.stitch/designs/) e implementación directa de la **Alternativa 2: Map-First Tactical HUD** con paleta *Rebecca Glass*. |
-| **Asistencia en Shaders GLSL & Coreografía 3D** | Co-diseño matemático de shaders de vértices/fragmentos para el túnel neuronal 3D y transiciones con GSAP + Lenis. | Construcción de [`SynapticTunnelCanvas.tsx`](./frontend/src/landing/components/SynapticTunnelCanvas.tsx) y [`BlueprintIris.tsx`](./frontend/src/landing/components/BlueprintIris.tsx) en la **Cinematic Landing v2**. |
-| **Skills de Agente (`tailwind-v4-shadcn`, `react:components`)** | Reglas de arquitectura en tiempo de ejecución para Tailwind CSS v4 (`@theme`), separación estricta de variables de entorno y validación de recibos Web3. | 100% cumplimiento de configuración por entorno ([`.env.example`](./.env.example)) y eliminación total de estados optimistas falsos en [`useSynapseVault.ts`](./frontend/src/hooks/useSynapseVault.ts). |
+| **Google Antigravity (agentic IDE) + sub-agents** | Orchestration of 9 parallel sub-agents with terminal access, the Foundry toolchain (`forge`, `anvil`, `cast`) and cross-validation. | Modular development of 4 packages (`contracts/`, `sdk/`, `gateway/`, `frontend/`) with lint and type-check passing in CI. |
+| **Claude Opus 4.6 / Sonnet 4.5 (coding and red-team agents)** | Adversarial security audit, integration with QoreChain's native precompiles (`0x…0a01` and `0x…0a02`), scoped EVM window, and the Key-Release Gateway architecture. | HBOM registration gas reduced from **6,860,918 to about 442,000** locally (571,648 gas on Diana with the real `pqcVerify`), and **13 of 13 checks of red-team round 1** mitigated (the second audit left 10 findings open, see Case 4). |
+| **Stitch MCP (`StitchMCP` server)** | Visual generation of design systems and exploration of 3 architectures (*Floating Bio-Dock*, *Map-First Tactical HUD*, *Zen Clinical Bento*). | Designs and HTML/CSS exported to [`.stitch/designs/`](./.stitch/designs/); alternative 2 was implemented. |
+| **GLSL shader and 3D choreography assistance** | Co-design of the vertex and fragment shaders for the 3D tunnel and of the GSAP + Lenis transitions. | [`SynapticTunnel.tsx`](./frontend/src/landing/gl/SynapticTunnel.tsx) and [`BlueprintIris.tsx`](./frontend/src/landing/blueprint/BlueprintIris.tsx). |
+| **`security-audit` skill (multi-agent audit)** | Second audit of the whole repository with 52 agents in a sandbox without network: reconnaissance, hunters, coverage critics and independent verifiers for each candidate. | [`docs/AUDITORIA-SEGURIDAD.md`](./docs/AUDITORIA-SEGURIDAD.md): 10 confirmed findings, 4 needing validation, 2 rejected. |
+| **Claude Code (Claude Opus 5.5 per the commit trailers) — research workflow with adversarial verification** | Check of the hackathon's official rules and rubric before submission: 102 agents, 20 sources read, and 25 claims each put to three refutation votes (2026-11-28). | 22 claims confirmed and 3 discarded. It corrected an assumption of the team (that an AI scored the projects; the jury scores by hand) and led to rewriting this document and the README so that every figure can be checked. |
+| **Agent skills (`tailwind-v4-shadcn`, `react:components`)** | Architecture rules for Tailwind CSS v4 (`@theme`), separation of environment variables, and validation of Web3 receipts. | Configuration by environment documented in [`.env.example`](./.env.example); false optimistic states removed from [`useSynapseVault.ts`](./frontend/src/hooks/useSynapseVault.ts). |
 
 ---
 
-## 4. Casos de Estudio Reales: Cómo la IA resolvió problemas críticos en SynapseQ
+## 5. Case studies
 
-### Caso 1: AI Red-Teaming — De una bóveda vulnerable a una arquitectura Zero-Trust de Compromisos
-En la primera iteración del contrato inteligente, tanto el `ipfsCID` como el sobre post-cuántico `encryptedKeyEnvelope` se enviaban a `grantTimedAccess` y se guardaban en un mapping `private` de Solidity.
-* **Hallazgo del Agente Red-Team ([`docs/informe-revision-key-release-gateway.md`](./docs/informe-revision-key-release-gateway.md)):** El agente auditor demostró con un script de ataque ejecutable que:
-  1. Cualquier observador podía leer los slots `private` con `eth_getStorageAt` o extraer el sobre directamente del `calldata` histórico de la transacción.
-  2. Incluso después de ejecutar el *Kill-Switch* (`emergencyRevokeAll`), un atacante podía seguir descifrando el expediente clínico desde el historial público de la blockchain.
-  3. El bucle `for` en `emergencyRevokeAll()` era vulnerable a denegación de servicio por límite de gas de bloque ($O(n)$).
-* **Solución AI-Native Implementada:**
-  * Se rediseñó [`SynapseVaultRegistry.sol`](./contracts/src/SynapseVaultRegistry.sol) (v2) para almacenar **únicamente compromisos criptográficos** (`contentHash = SHAKE-256(ciphertext)` y `envelopeHash = keccak256(qoresealEnvelope)`), reduciendo el `calldata` de `grantTimedAccess` a solo **228 bytes**.
-  * Se reemplazó el bucle de revocación por un contador de época por paciente (`patientEpoch`), convirtiendo `emergencyRevokeAll()` en una operación **$O(1)$ de ~45,000 gas** sin importar si el paciente tiene 1 o 10,000 pases.
-  * Se construyó el **Zero-Trust Key-Release Gateway** ([`gateway/src/server.ts`](./gateway/src/server.ts)), que custodia el sobre `@qorechain/qoreseal` fuera de la cadena y solo lo libera tras verificar un reto firmado por la wallet del especialista en `Chain ID 9800` y confirmar en vivo que `isAccessValid(recordId) == true`.
+### Case 1 — AI red-teaming: from a vulnerable vault to a commitments-only architecture
+
+In the first iteration of the contract, both the `ipfsCID` and the post-quantum envelope `encryptedKeyEnvelope` were sent to `grantTimedAccess` and stored in a Solidity `private` mapping.
+
+**What the red-team agent found** ([`docs/informe-revision-key-release-gateway.md`](./docs/informe-revision-key-release-gateway.md)), with an executable attack script:
+
+1. Any observer could read the `private` slots with `eth_getStorageAt`, or take the envelope straight from the transaction's historical calldata.
+2. Even after the kill-switch (`emergencyRevokeAll`), an attacker could keep decrypting the record from the chain's public history.
+3. The `for` loop in `emergencyRevokeAll()` was O(n) and open to denial of service through the block gas limit.
+
+**What was done:**
+
+- [`SynapseVaultRegistry.sol`](./contracts/src/SynapseVaultRegistry.sol) v2 stores **only cryptographic commitments** (`contentHash = SHAKE-256(ciphertext)` and `envelopeHash = keccak256(qoresealEnvelope)`), which cut the calldata of `grantTimedAccess` to **228 bytes**.
+- The revocation loop was replaced by a per-patient epoch counter (`patientEpoch`), making `emergencyRevokeAll()` **O(1) at about 45,000 gas** whether the patient has 1 pass or 10,000.
+- The **Zero-Trust Key-Release Gateway** ([`gateway/src/server.ts`](./gateway/src/server.ts)) holds the QoreSeal envelope off-chain and releases it only after verifying a challenge signed by the specialist's wallet on Chain ID 9800 and confirming live that `isAccessValid(recordId) == true`.
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant RED as 🔴 Agente AI Red-Team (poc.mts)
-    participant V1 as Contrato v1 (Vulnerable)
-    participant BLUE as 🔵 Agente AI Blue-Team + Equipo
-    participant V2 as Contrato v2 + Key-Release Gateway
+    participant RED as AI red-team agent (poc.mts)
+    participant V1 as Contract v1 (vulnerable)
+    participant BLUE as AI blue-team agent + team
+    participant V2 as Contract v2 + Key-Release Gateway
 
-    RED->>V1: Prueba 1-4: eth_getStorageAt + lectura de calldata tras Kill-Switch
-    V1-->>RED: ❌ VULNERABLE: Sobre ML-KEM y CID expuestos para siempre en calldata (6.86M gas)
-    RED->>BLUE: Reporta 11 PoCs críticos + falsos positivos de UI
-    BLUE->>V2: Rediseña a Solo Compromisos (contentHash + envelopeHash = 228 B calldata)
-    BLUE->>V2: Implementa Kill-Switch O(1) por patientEpoch (~45k gas) + Precompilado pqcVerify
-    RED->>V2: Re-ejecuta suite de 13 vectores de ataque
-    V2-->>RED: ✅ 13/13 MITIGADOS (HTTP 403 tras Kill-Switch, 0 bytes de sobre on-chain)
+    RED->>V1: Tests 1-4: eth_getStorageAt + calldata read after the kill-switch
+    V1-->>RED: VULNERABLE: ML-KEM envelope and CID exposed forever in calldata (6.86M gas)
+    RED->>BLUE: Reports 11 PoCs + false positives in the UI
+    BLUE->>V2: Redesign to commitments only (contentHash + envelopeHash = 228 B calldata)
+    BLUE->>V2: O(1) kill-switch by patientEpoch (~45k gas) + pqcVerify precompile
+    RED->>V2: Re-runs the suite, now 13 checks
+    V2-->>RED: 13/13 MITIGATED in round 1 (HTTP 403 after kill-switch, 0 envelope bytes on-chain)
 ```
 
+### Case 2 — Native QoreChain PQC precompiles and local simulation
+
+NIST FIPS 204 `ML-DSA-87` signatures are 4,627 bytes. Verifying them in plain Solidity is not viable in gas, but QoreChain exposes the native precompiles `pqcVerify` (`0x0000000000000000000000000000000000000a01`) and `pqcKeyStatus` (`0x0000000000000000000000000000000000000a02`).
+
+**The problem.** On a local Anvil node, even with `--fork-url https://evm-testnet.qore.host`, those precompiles do not exist and return `0x`. A contract that correctly fails closed (`PqcUnavailable`) therefore cannot be exercised locally.
+
+**What was done:**
+
+- [`SynapseVaultRegistry.sol`](./contracts/src/SynapseVaultRegistry.sol) fails closed: it requires `pqcKeyStatus(msg.sender)` to confirm an active ML-DSA-87 key and `pqcVerify` to validate the signature over `firmwareAttestationMessage(partId, version, firmwareHash, calibrationHash)`.
+- [`MockQorePqc.sol`](./contracts/src/dev/MockQorePqc.sol) and `make dev-pqc-mock` inject the mock's bytecode with `anvil_setCode` at the exact precompile addresses on the local node. The manufacturer CLI ([`sdk/src/oemCli.ts`](./sdk/src/oemCli.ts)) verifies the real ML-DSA-87 signature, derived with `@qorechain/qoresign`, before registering the attestation.
+- The real execution was verified on **QoreChain Diana Testnet (Chain ID 9800)** in transaction `0x427672fad7e92681e4debf88386946d598d1c96dc0c8a47f3d520bf7e0a1097f` (571,648 gas).
+
+### Case 3 — Generative UI/UX with Stitch MCP
+
+To avoid a generic AI-generated interface, the `StitchMCP` server was connected to the agent workflow:
+
+1. **Design system.** The Stitch project `SynapseQ Tactical Bio-HUD` defined the palette (`#0B100E`, `#A8F0C6`, `#F4729B`, `#3B66E8`, `#FACC15`) and the typefaces `Space Grotesk` and `JetBrains Mono`.
+2. **Three architectural variants** were generated and exported to [`.stitch/designs/`](./.stitch/designs/): *Ultra-Clean Floating Bio-Dock*, *Map-First Tactical HUD* and *Zen Clinical Glass Bento*.
+3. **Parallel implementation with 3 UI sub-agents.** After the team chose alternative 2, three sub-agents refactored [`PatientVaultView.tsx`](./frontend/src/components/patient/PatientVaultView.tsx), [`CyberHbomView.tsx`](./frontend/src/components/hbom/CyberHbomView.tsx) and [`SpecialistPortalView.tsx`](./frontend/src/components/specialist/SpecialistPortalView.tsx) in parallel over [`TacticalGpsBackground.tsx`](./frontend/src/components/layout/TacticalGpsBackground.tsx), and added the scoped EVM window traffic light ([`EvmWindowBadge.tsx`](./frontend/src/components/layout/EvmWindowBadge.tsx)).
+
+### Case 4 — Second audit with 52 agents: open findings, published
+
+Passing the first red-team round does not show that the system is secure, only that it resists the attacks that agent thought of. So the v2 architecture went through a second audit, independent of the first and with a different method.
+
+- **How it was run** ([`docs/AUDITORIA-SEGURIDAD.md`](./docs/AUDITORIA-SEGURIDAD.md), 2026-11-26, commit `fa10612`): the `security-audit` skill in full-audit mode over the whole repository, with **52 agents**: 4 for reconnaissance, 14 hunters, 4 coverage critics, 16 candidate verifiers and 14 independent final verifiers. Everything ran in a sandbox without network, with dummy keys, and without touching Diana or Pinata.
+- **Adversarial verification of its own findings.** Every candidate went through independent verifiers before being accepted. Of 16 candidates, **10 were confirmed, 4 were left needing validation and 2 were rejected**.
+- **Result.** No critical finding, no remote code execution, no private-key theft, and no plaintext read of medical records without a precondition. The **on-chain** access control of `SynapseVaultRegistry` held up. The problems are in the off-chain **Key-Release Gateway**.
+
+| Severity | Count | Example |
+| :--- | :-: | :--- |
+| High | 1 | H-1: the `ipfsCID` is not bound to the wallet that uploaded the blob, so one patient can delete or unpin another patient's encrypted blob |
+| Medium | 5 | Anti-abuse quotas keyed on identities the attacker controls; non-atomic persistence of `envelopes.json`; ML-KEM key derived from a signature without context |
+| Low | 4 | Path traversal in crypto-shredding; implants attributed to a bearer without consent |
+
+- **Status.** At the date of the report **the 10 confirmed findings are open**. The report proposes a remediation order (its section 7). This section will be updated with the commit and regression test of each fix once verified; until then we do not claim they are resolved.
+
 ---
 
-### Caso 2: Integración con Precompilados Nativos PQC de QoreChain (`0x...0a01` / `0x...0a02`) y Simulación Local
-Las firmas post-cuánticas **NIST FIPS 204 (`ML-DSA-87`)** miden `4,627 bytes`. Verificarlas en Solidity puro es inviable por costo de gas, pero QoreChain expone los precompilados nativos `pqcVerify` (`0x0000000000000000000000000000000000000a01`) y `pqcKeyStatus` (`0x0000000000000000000000000000000000000a02`).
-* **Reto Técnico:** Al levantar un nodo local con Anvil (incluso haciendo `--fork-url https://evm-testnet.qore.host`), los precompilados nativos de QoreChain no existen en el binario estándar de Anvil y devuelven `0x`, haciendo que un contrato seguro que falla cerrado (`PqcUnavailable`) no pueda probarse localmente.
-* **Solución AI-Native:**
-  * Diseñamos [`SynapseVaultRegistry.sol`](./contracts/src/SynapseVaultRegistry.sol) para fallar cerrado en producción exigiendo que `pqcKeyStatus(msg.sender)` confirme una clave `ML-DSA-87` activa y que `pqcVerify` valide la firma sobre `firmwareAttestationMessage(partId, version, firmwareHash, calibrationHash)`.
-  * Creamos [`MockQorePqc.sol`](./contracts/src/dev/MockQorePqc.sol) y el target `make dev-pqc-mock`, que inyecta con `anvil_setCode` el bytecode del mock en las direcciones exactas `0x...0a01` y `0x...0a02` del nodo local, mientras que la herramienta CLI del fabricante ([`sdk/src/oemCli.ts`](./sdk/src/oemCli.ts)) verifica criptográficamente la firma real `ML-DSA-87` derivada con `@qorechain/qoresign` antes de registrar la atestación.
-  * Finalmente, verificamos la ejecución real en **QoreChain Diana Testnet (`Chain ID 9800`)** en la transacción [`0x427672fad7e92681e4debf88386946d598d1c96dc0c8a47f3d520bf7e0a1097f`](https://evm-testnet.qore.host) (`571,648` gas).
+## 6. Human governance and control rules
+
+AI use in SynapseQ followed **5 rules set by the team**:
+
+1. **No hardcoded secrets or values.** Every RPC endpoint, contract address, port and credential is injected through environment variables documented in [`.env.example`](./.env.example).
+2. **No simulated success in Web3.** The hook [`useSynapseVault.ts`](./frontend/src/hooks/useSynapseVault.ts) must:
+   - pre-check the **scoped EVM authorisation window** (`allowedTargets` includes `SynapseVaultRegistry`);
+   - simulate with `publicClient.simulateContract(...)` to decode the contract's custom errors before opening the wallet;
+   - require `receipt.status === "success"` after `waitForTransactionReceipt`.
+3. **Explicit `ON-CHAIN` versus `LOCAL DEMO` labels.** The interface marks which records come from real QoreChain events and reads and which are local demonstration templates.
+4. **Human-in-the-loop git.** No agent was allowed to run `git commit` or `git push` on its own. Every integration went through human review of the `git diff` and a full `make test` before the team committed it.
+5. **Real post-quantum sizes in tests.** Short dummy signatures are not allowed in gas tests. The Foundry tests ([`SynapseVaultRegistry.t.sol`](./contracts/test/SynapseVaultRegistry.t.sol)) use 1,568-byte ML-KEM-1024 keys, 1,720-byte hybrid QoreSeal keys and full 4,627-byte ML-DSA-87 signatures.
+
+The working rules given to coding agents in this repository are in [`CLAUDE.md`](./CLAUDE.md).
 
 ---
 
-### Caso 3: Diseño UI/UX Generativo con Stitch MCP (`Map-First Tactical HUD`) + `Cinematic Landing v2`
-Para evitar las interfaces genéricas generadas por IA, conectamos el servidor **`StitchMCP`** directamente al flujo de trabajo del agente:
-1. **Generación de Sistema de Diseño:** Se definió en Stitch el proyecto `SynapseQ Tactical Bio-HUD` (`projects/519642423328785680`) con la paleta *Rebecca (Cyberpunk: Edgerunners)* (`#0B100E`, `#A8F0C6`, `#F4729B`, `#3B66E8`, `#FACC15`) y tipografías `Space Grotesk` + `JetBrains Mono`.
-2. **Exploración de 3 Variantes Arquitectónicas:** Se generaron y exportaron a [`.stitch/designs/`](./.stitch/designs/) tres propuestas visuales completas (*Alt 1: Ultra-Clean Floating Bio-Dock*, *Alt 2: Map-First Tactical HUD*, *Alt 3: Zen Clinical Glass Bento*).
-3. **Implementación Paralela con 3 Subagentes UI:** Tras seleccionar la **Alternativa 2: Map-First Tactical HUD**, tres subagentes especializados refactorizaron en paralelo [`PatientVaultView.tsx`](./frontend/src/components/patient/PatientVaultView.tsx), [`CyberHbomView.tsx`](./frontend/src/components/hbom/CyberHbomView.tsx) y [`SpecialistPortalView.tsx`](./frontend/src/components/specialist/SpecialistPortalView.tsx) sobre el lienzo vectorial [`TacticalGpsBackground.tsx`](./frontend/src/components/layout/TacticalGpsBackground.tsx), despejando el corredor central del mapa GPS y añadiendo el semáforo de ventana EVM acotada ([`EvmWindowBadge.tsx`](./frontend/src/components/layout/EvmWindowBadge.tsx)).
+## 7. Where AI got it wrong and what we learned
+
+An AI-usage document that only lists successes is of little use to whoever has to evaluate it. These are the failures, as they happened:
+
+1. **The first version of the contract, written with AI assistance, was insecure.** It kept the post-quantum envelope and the CID in calldata and in a `private` mapping, readable by anyone, and its kill-switch was O(n). It compiled and passed its own tests. Another agent found the problem with an attack script; the agent that wrote the code did not.
+2. **Passing the first round gave confidence that was not deserved.** The 13 passing checks only covered the attacks that auditor had imagined. The second audit, with a different method, found 10 more problems in the same "already fixed" code, one of them high severity.
+3. **Agents tend to declare success.** The generated frontend showed operations as completed even when the transaction had reverted. Rule 2 of the previous section came from this.
+4. **AI also produces false positives.** In the second audit, 2 candidates were rejected after independent verification and 4 were left without a severity because they depend on data that is not in the repository. Without that verification they would have been published as vulnerabilities.
+
+The team's practical conclusion: the agent that writes the code must not be the one that signs it off, and no claim by an agent counts until a test, an on-chain receipt, or a second agent that tried to refute it backs it up.
 
 ---
 
-## 5. Gobernanza Humana, Reglas de Control y Prevención de Alucinaciones
+## 8. Evidence index
 
-El uso de IA en SynapseQ estuvo regido por **6 reglas inquebrantables de ingeniería humana**:
-
-1. **Cero Secretos o Variables Hardcodeadas:** Todo endpoint RPC, dirección de contrato, puerto o credencial se inyecta por variables de entorno documentadas en [`.env.example`](./.env.example).
-2. **Prohibición de Éxitos Simulados en Web3:** El hook [`useSynapseVault.ts`](./frontend/src/hooks/useSynapseVault.ts) ejecuta obligatoriamente:
-   * Pre-chequeo de la **Ventana de Autorización EVM Acotada** (`allowedTargets` incluye `SynapseVaultRegistry`).
-   * Simulación previa con `publicClient.simulateContract(...)` para decodificar errores personalizados del contrato antes de abrir la wallet.
-   * Verificación estricta de `receipt.status === "success"` tras `waitForTransactionReceipt`.
-3. **Distinción Explícita `ON-CHAIN` vs. `DEMO LOCAL`:** La interfaz etiqueta visualmente qué registros provienen de eventos y lecturas reales de QoreChain y cuáles son plantillas de demostración local.
-4. **Control Humano de Versiones (`Human-in-the-Loop Git`):** Ningún agente tenía permiso para ejecutar `git commit` o `git push` de forma autónoma. Cada integración pasó por revisión humana de `git diff` y ejecución completa de `make test` antes de ser confirmada por el equipo.
-5. **Pruebas de Tamaño Real Post-Cuántico:** Prohibimos el uso de firmas dummy de `16 bytes` en las pruebas de gas; los tests de Foundry ([`SynapseVaultRegistry.t.sol`](./contracts/test/SynapseVaultRegistry.t.sol)) validan llaves `ML-KEM-1024` de `1,568 bytes`, llaves híbridas QoreSeal de `1,720 bytes` y firmas `ML-DSA-87` completas de `4,627 bytes`.
-
----
-
-## 6. Trazabilidad y Evidencia Verificable en el Repositorio
-
-Cualquier juez o auditor puede verificar el trabajo generado y validado mediante nuestro flujo AI-Native directamente en este repositorio:
-
-* 📋 **Auditoría Red-Team & Mitigación 13/13:** [`docs/informe-revision-key-release-gateway.md`](./docs/informe-revision-key-release-gateway.md)
-* 🎨 **Artefactos y Pantallas Generadas con Stitch MCP:** [`.stitch/designs/`](./.stitch/designs/)
-* 🛡️ **Simulador de 5 Vectores de Ataque Cuántico (Q-Day):** [`sdk/src/quantumDefenseSim.ts`](./sdk/src/quantumDefenseSim.ts) (`make test-quantum`)
-* 📦 **Reporte CycloneDX CBOM v1.6:** [`cbom-report.json`](./cbom-report.json) (`make cbom`)
-* ⛓️ **Suite de 36 Tests en Foundry (Precompilados PQC + Fuzzing):** [`contracts/test/SynapseVaultRegistry.t.sol`](./contracts/test/SynapseVaultRegistry.t.sol) (`make test-contracts`)
-* 🔐 **Suite de 4 Pruebas de Integración del Key-Release Gateway & Ventana EVM:** [`gateway/src/test.ts`](./gateway/src/test.ts) (`make test-gateway`)
+- **Red-team audit, round 1 (13/13 mitigated):** [`docs/informe-revision-key-release-gateway.md`](./docs/informe-revision-key-release-gateway.md) (Spanish)
+- **Security audit, round 2 (10 confirmed findings, open):** [`docs/AUDITORIA-SEGURIDAD.md`](./docs/AUDITORIA-SEGURIDAD.md) (Spanish)
+- **QCAI two-phase audit (category requirement, pending):** [`docs/AUDIT.md`](./docs/AUDIT.md)
+- **Designs generated with Stitch MCP:** [`.stitch/designs/`](./.stitch/designs/)
+- **Simulator of 5 quantum attack vectors:** [`sdk/src/quantumDefenseSim.ts`](./sdk/src/quantumDefenseSim.ts) (`make test-quantum`)
+- **CycloneDX CBOM 1.6:** [`cbom-report.json`](./cbom-report.json) (`make cbom`)
+- **36 Foundry tests (PQC precompiles and fuzzing):** [`contracts/test/SynapseVaultRegistry.t.sol`](./contracts/test/SynapseVaultRegistry.t.sol) (`make test-contracts`)
+- **4 Key-Release Gateway and EVM-window suites:** [`gateway/src/test.ts`](./gateway/src/test.ts) (`make test-gateway`)
+- **Rules for coding agents:** [`CLAUDE.md`](./CLAUDE.md)
 
 ```bash
-# Reproducir toda la verificación automatizada en un solo comando:
+# Reproduce all automated verification:
 make test && make cbom
 ```
