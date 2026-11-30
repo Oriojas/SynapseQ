@@ -1,6 +1,7 @@
 # SynapseQ — Post-Quantum Ephemeral Health & Cyber-Human Augmentation Vault
 
 [![Built on QoreChain](https://build.qorechain.io/badge/synapseq.svg)](https://build.qorechain.io/p/synapseq)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-Railway%20(Landing%20%2B%20dApp)-5EEAD4?style=for-the-badge)](https://frontend-production-e37aa7c2.up.railway.app/)
 [![Hackathon](https://img.shields.io/badge/QoreChain-Build%20Before%20Q--Day-6E56CF?style=for-the-badge)](https://build.qorechain.io/en/projects)
 [![Category](https://img.shields.io/badge/Category-Post--Quantum%20dApp-FF3860?style=for-the-badge)](https://build.qorechain.io/en/prizes)
 [![Network](https://img.shields.io/badge/Network-QoreChain%20Diana%20(Chain%20ID%209800)-00D1B2?style=for-the-badge)](https://dashboard.qorechain.io/faucet)
@@ -52,7 +53,7 @@ Status of every delivery requirement in the official rules. ✅ means done and c
 | Libraries, kits and templates credited | ✅ | [Section 15](#15-third-party-libraries-kits-and-templates) |
 | `AI_USAGE.md` (Best AI-Native Build) | ✅ | [`AI_USAGE.md`](./AI_USAGE.md) |
 | Video, up to 3 minutes | ⏳ | <!-- TODO: add video URL --> Pending |
-| Live demo link | ⏳ | <!-- TODO: add demo URL --> Pending |
+| Live demo link | ✅ | [Landing (`/`): `https://frontend-production-e37aa7c2.up.railway.app/`](https://frontend-production-e37aa7c2.up.railway.app/) · [dApp (`/app.html`): `https://frontend-production-e37aa7c2.up.railway.app/app.html`](https://frontend-production-e37aa7c2.up.railway.app/app.html) |
 | QCAI audit in two phases | ⏳ | [`docs/AUDIT.md`](./docs/AUDIT.md) — pending, see [section 7](#7-security-audits-and-known-limitations) |
 
 ---
@@ -106,6 +107,7 @@ The Post-Quantum dApp category asks for an EVM dApp whose sensitive actions have
 
 | Item | Value |
 | :--- | :--- |
+| Live frontend demo (Railway) | Landing: https://frontend-production-e37aa7c2.up.railway.app/ · dApp: https://frontend-production-e37aa7c2.up.railway.app/app.html |
 | Network | QoreChain Diana Testnet, Chain ID `9800`, RPC `https://evm-testnet.qore.host` |
 | Contract `SynapseVaultRegistry` | `0x0f6c2bbbb4137e7809669C05b075616556A2c2d6` |
 | Deployer address (`qor1…`, as listed on the project page) | <!-- TODO: add deployer qor1 address --> Pending |
@@ -498,6 +500,7 @@ SynapseQ was built with AI coding agents under human review. [`AI_USAGE.md`](./A
 | **Luis Felipe Marín** | [@LuisFelipe09](https://github.com/LuisFelipe09) | Smart contracts, PQC security, blockchain | `SynapseVaultRegistry.sol` v2 and its Foundry tests, Key-Release Gateway, QoreSeal and QoreSign integration, scoped EVM window, Diana deployment |
 | **Jhon Tejada** | [@tejada95](https://github.com/tejada95) | Frontend, 3D, backend integration | Landing page (WebGL with OGL, GLSL shaders, GSAP/Lenis), patient, HBOM and specialist views, Web3 flows |
 
+- Live demo (Landing + dApp on Railway): https://frontend-production-e37aa7c2.up.railway.app/ (dApp console: https://frontend-production-e37aa7c2.up.railway.app/app.html)
 - Project page: https://build.qorechain.io/p/synapseq
 - Hackathon: https://build.qorechain.io/en/projects
 - QoreChain documentation: https://docs.qorechain.io
