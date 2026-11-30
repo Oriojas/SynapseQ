@@ -64,10 +64,10 @@ The Post-Quantum dApp category asks for an EVM dApp whose sensitive actions have
 
 | # | Requirement | Status | Where it is implemented | How to check it |
 | :-: | :--- | :---: | :--- | :--- |
-| 1 | **Scoped EVM window** | ✅ | [`sdk/src/openEvmWindow.ts`](./sdk/src/openEvmWindow.ts) opens the window with `allowedTargets` restricted to `SynapseVaultRegistry`; [`sdk/src/evmWindow.ts`](./sdk/src/evmWindow.ts) classifies rejections; [`EvmWindowBadge.tsx`](./frontend/src/components/layout/EvmWindowBadge.tsx) shows the live state; the dApp blocks signing when the window does not cover the contract | `cd sdk && npm run evm:window-status`; gateway test 4 (`make test-gateway`); [section 12](#12-deploying-to-diana-and-the-scoped-evm-window) |
+| 1 | **Scoped EVM window** | ✅ | [`sdk/src/openEvmWindow.ts`](./sdk/src/openEvmWindow.ts) opens the window with `allowedTargets` restricted to `SynapseVaultRegistry`; [`sdk/src/evmWindow.ts`](./sdk/src/evmWindow.ts) classifies rejections; [`EvmWindowBadge.tsx`](./frontend/src/components/layout/EvmWindowBadge.tsx) shows the live state; the dApp blocks signing when the window does not cover the contract, except with QoreX, which opens a one-off window scoped to the contract inside each approval | `cd sdk && npm run evm:window-status`; gateway test 4 (`make test-gateway`); [section 12](#12-deploying-to-diana-and-the-scoped-evm-window) |
 | 2 | **`pqcVerify`** | ✅ | [`contracts/src/SynapseVaultRegistry.sol`](./contracts/src/SynapseVaultRegistry.sol): `registerBionicPart` and `logFirmwareUpdate` read the manufacturer key from `pqcKeyStatus` (`0x…0a02`) and verify the ML-DSA-87 signature with `pqcVerify` (`0x…0a01`). Fails closed. | On-chain transaction in [section 5](#5-verified-deployment-on-diana-testnet); 12 PQC tests in `make test-contracts` |
 | 3 | **QCAI audit in two phases** | ⏳ | [`docs/AUDIT.md`](./docs/AUDIT.md) and [`docs/audit/`](./docs/audit/) | Pending: the two dated PDF reports and the finding-by-finding mapping are not in the repository yet |
-| 4 | **Tests with Foundry or Hardhat** | ✅ | [`contracts/test/SynapseVaultRegistry.t.sol`](./contracts/test/SynapseVaultRegistry.t.sol) (Foundry) | `make test-contracts` → 36 passed, 0 failed |
+| 4 | **Tests with Foundry or Hardhat** | ✅ | [`contracts/test/SynapseVaultRegistry.t.sol`](./contracts/test/SynapseVaultRegistry.t.sol) (Foundry) | `make test-contracts` → 45 passed, 0 failed |
 
 ---
 
@@ -138,8 +138,8 @@ The source and compiler settings are in this repository ([`contracts/foundry.tom
 
 | Suite | Result | Command |
 | :--- | :--- | :--- |
-| Smart contract (Foundry) | **36 passed, 0 failed** — includes 12 PQC tests and 1 fuzz test | `make test-contracts` |
-| Key-Release Gateway | **4 of 4 suites pass** — Shamir 2-of-3; commitments, release, blob token, kill-switch, shredding; abuse limits; EVM authorisation window | `make test-gateway` |
+| Smart contract (Foundry) | **45 passed, 0 failed** — includes 12 PQC tests, 9 tests for bearer consent, KEM key version and pagination, and 1 fuzz test | `make test-contracts` |
+| Key-Release Gateway | **7 of 7 suites pass** — Shamir 2-of-3; commitments, release, blob token, kill-switch, shredding; abuse limits; EVM authorisation window; security-audit regressions (H-1, L-2, M-1, M-2, M-5); rate limits behind a trusted proxy; SIWE-bound, versioned ML-KEM key derivation | `make test-gateway` |
 | Post-quantum defence simulation | **5 of 5 vectors pass** — harvest-now-decrypt-later, 1-bit tampering, SHAKE-256 mismatch, ML-DSA-87 forgery, storage router | `make test-quantum` |
 | CBOM | CycloneDX 1.6 report validates | `make cbom` |
 | Everything, as CI runs it | lint + contracts + SDK + gateway + frontend build | `make test` |
@@ -375,8 +375,8 @@ make down     # stop what make init started
 | `make build` | First-time install and build of all four packages |
 | `make init` / `make down` | Start / stop the local stack (only the processes it started) |
 | `make test` | `lint` + `test-contracts` + `test-sdk` + `test-gateway` + `test-front` |
-| `make test-contracts` | 36 Foundry tests (`forge test -vvv`) |
-| `make test-gateway` | 4 gateway suites |
+| `make test-contracts` | 45 Foundry tests (`forge test -vvv`) |
+| `make test-gateway` | 7 gateway suites |
 | `make test-sdk` / `make test-quantum` | Type-check, lint and the 5-vector defence simulation |
 | `make test-front` | Strict type-check and production build |
 | `make cbom` | Validate [`cbom-report.json`](./cbom-report.json) (CycloneDX 1.6) |
@@ -430,7 +430,7 @@ SynapseQ/
 ├── contracts/                         # Foundry, Solidity 0.8.24
 │   ├── src/SynapseVaultRegistry.sol   # v2: commitments + O(1) kill-switch + HBOM pqcVerify + ML-KEM PKI
 │   ├── src/dev/MockQorePqc.sol        # Local mock of the precompiles, Anvil only
-│   ├── test/SynapseVaultRegistry.t.sol# 36 tests
+│   ├── test/SynapseVaultRegistry.t.sol# 45 tests
 │   └── script/DeploySynapseVault.s.sol
 ├── sdk/src/                           # Browser-safe post-quantum SDK
 │   ├── pqc.ts                         # QoreSeal (ML-KEM-1024 / hybrid), ML-DSA-87, SHAKE-256
@@ -443,7 +443,7 @@ SynapseQ/
 │   └── demo.ts                        # 7-step end-to-end demo
 ├── gateway/src/                       # Zero-Trust Key-Release Gateway
 │   ├── server.ts, auth.ts, chain.ts, store.ts
-│   └── test.ts                        # 4 suites
+│   └── test.ts                        # 7 suites
 ├── frontend/                          # Landing (index.html) + dApp (app.html)
 ├── .railway/                          # Deployment as code
 ├── .github/workflows/ci.yml           # CI

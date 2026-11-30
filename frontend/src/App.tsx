@@ -1314,6 +1314,7 @@ export function App(): React.JSX.Element {
               enforced={vault.evmWindowEnforced}
               contract={vault.contractAddress}
               onRefresh={() => void vault.refreshEvmWindow()}
+              managedByWallet={vault.walletManagesEvmWindow}
             />
 
             <div ref={walletMenuRef} className="relative flex items-center">

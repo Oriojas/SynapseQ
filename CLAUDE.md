@@ -6,7 +6,7 @@ Decentralised vault for biomedical data and a registry of bionic implants (HBOM)
 
 | Package | What it is | Stack |
 |---|---|---|
-| `contracts/` | `SynapseVaultRegistry.sol` v2: ephemeral passes (commitments only), O(1) kill-switch, HBOM with `pqcVerify`, ML-KEM PKI | Foundry, Solidity 0.8.24, EVM `paris` |
+| `contracts/` | `SynapseVaultRegistry.sol` v3: ephemeral passes (commitments only), O(1) kill-switch, HBOM with `pqcVerify` and bearer consent (`acceptPart`/`rejectPart`), versioned ML-KEM PKI (`kemKeyVersion`), paginated views. Deployed on Diana at `0x0bB566dFE3225697dB2258c018D2963F6F224e70` | Foundry, Solidity 0.8.24, EVM `paris` |
 | `sdk/` | Browser-safe post-quantum SDK: QoreSeal (ML-KEM-1024), QoreSign (ML-DSA-87), Shamir, EVM window, OEM CLI, demo | TypeScript, `tsx`, viem |
 | `gateway/` | Zero-Trust Key-Release Gateway: envelope custody, Pinata proxy, EVM-window proxy | Node 22, TypeScript, viem |
 | `frontend/` | Landing (`index.html`) + dApp (`app.html`) | Vite, React 19, Tailwind v4, OGL (WebGL) |
@@ -45,7 +45,7 @@ Before calling a change done, run `make test` (the same checks as `.github/workf
 - **`contracts/src/dev/MockQorePqc.sol` is for Anvil only.** Anvil, even when forking, does not run the precompiles at `0x…0a01` / `0x…0a02`; real verification only happens on Diana.
 - **No simulated success in the frontend**: `simulateContract` before signing and `receipt.status === "success"` after. Always distinguish `ON-CHAIN` from `LOCAL DEMO`.
 - **Real sizes in tests**: 1,568-byte ML-KEM-1024 keys, 1,720-byte hybrid keys and 4,627-byte ML-DSA-87 signatures; no short dummy signatures.
-- On Diana, every account that sends EVM transactions needs a registered ML-DSA-87 key and an open **EVM window**. To operate, scope it to the contract (`npm run evm:open-window` in `sdk/`); `EVM_WINDOW_ALLOWED_TARGETS=any` is for deployment only.
+- On Diana, every account that sends EVM transactions needs a registered ML-DSA-87 key and an open **EVM window**. To operate, scope it to the contract (`npm run evm:open-window` in `sdk/`); `EVM_WINDOW_ALLOWED_TARGETS=any` is for deployment only. QoreX is the exception: it opens a one-off window scoped to the called contract inside each approval, so the dApp must not block QoreX users for lacking a window.
 - Formatting: `forge fmt` for Solidity; ESLint + `tsc --noEmit` in `sdk/`, `gateway/` and `frontend/`.
 
 ## Documentation rules
@@ -62,5 +62,5 @@ Before calling a change done, run `make test` (the same checks as `.github/workf
 ## Open items
 
 - `docs/AUDIT.md` is a skeleton: the QCAI two-phase audit (a category requirement) is pending.
-- `docs/AUDITORIA-SEGURIDAD.md` lists confirmed findings (1 high, 5 medium, 4 low), almost all in `gateway/src`. Read it before touching envelope custody, quotas or crypto-shredding.
-- The README still has pending entries for the video, the demo link and the deployer `qor1` address.
+- `docs/AUDITORIA-SEGURIDAD.md` lists confirmed findings (1 high, 5 medium, 4 low), almost all in `gateway/src`; section 8 tracks the remediation (all fixed except L-4). Read it before touching envelope custody, quotas or crypto-shredding.
+- The README still has a pending entry for the video. After deploying a new contract, update `SYNAPSE_VAULT_ADDRESS` / `VITE_SYNAPSE_VAULT_ADDRESS` on Railway.

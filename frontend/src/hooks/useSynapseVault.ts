@@ -318,6 +318,9 @@ export function useSynapseVault() {
     return availableWallets[0];
   }, [availableWallets, selectedWalletId]);
 
+  /** QoreX opens a per-transaction EVM window (scoped to the called contracts) inside its approval. */
+  const walletManagesEvmWindow = Boolean(activeWalletEntry?.isQoreX);
+
   const chain = useMemo(
     () =>
       defineChain({
@@ -513,8 +516,11 @@ export function useSynapseVault() {
           bi('No RPC configured (VITE_QORECHAIN_RPC_URL).', 'No hay RPC configurado (VITE_QORECHAIN_RPC_URL).')
         );
       const wallet = await getWalletClient();
-      // Bounded EVM window: refuse early (no wallet prompt) if the window cannot admit this call
-      const win = evmWindowEnforced ? await refreshEvmWindow() : null;
+      // Bounded EVM window: refuse early (no wallet prompt) if the window cannot admit this call.
+      // QoreX is the exception: when no window covers a transaction, the same QoreX approval opens a
+      // one-off window scoped to the contracts the transaction calls (QoreX docs: an app sending
+      // through QoreX "no necesita ninguna ventana abierta de antemano"). Blocking would stop it.
+      const win = evmWindowEnforced && !walletManagesEvmWindow ? await refreshEvmWindow() : null;
       if (win) {
         const problem = windowBlocksTarget(win, contractAddress);
         if (problem) throw new Error(describeEvmWindowProblem(problem, contractAddress));
@@ -558,7 +564,7 @@ export function useSynapseVault() {
         setIsTxPending(false);
       }
     },
-    [contractAddress, evmWindowEnforced, getWalletClient, publicClient, refreshEvmWindow]
+    [contractAddress, evmWindowEnforced, getWalletClient, publicClient, refreshEvmWindow, walletManagesEvmWindow]
   );
 
   const signMessage = useCallback(
@@ -731,6 +737,7 @@ export function useSynapseVault() {
     selectWallet,
     evmWindow,
     evmWindowEnforced,
+    walletManagesEvmWindow,
     refreshEvmWindow,
     walletAddress,
     chainId: targetChainId,

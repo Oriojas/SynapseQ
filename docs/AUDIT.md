@@ -48,7 +48,7 @@ Resolution is one of: **Fixed**, **Regression test added**, **False positive** (
 ## 5. How to reproduce the checks
 
 ```bash
-make test-contracts     # 36 Foundry tests, including the regression tests listed above
+make test-contracts     # 45 Foundry tests, including the regression tests listed above
 ```
 
 ## 6. Other audits (not QCAI)
