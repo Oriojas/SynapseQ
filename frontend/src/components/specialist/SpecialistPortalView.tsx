@@ -85,6 +85,47 @@ function passSourceBadge(
   };
 }
 
+/**
+ * Wording for the "access ended" drawer. It must match what actually happened: the chain's `revoked`
+ * flag covers both a single `revokeAccess` and the `emergencyRevokeAll` kill-switch (epoch bump) and
+ * the specialist cannot tell them apart; an expired pass was not revoked at all; and sample / local
+ * demo passes never touched the chain.
+ */
+function accessEndedNotice(
+  pass: MockEphemeralPass,
+  tr: (en: string, es: string) => string
+): { title: string; heading: string; body: string } {
+  const where = pass.isSample
+    ? tr('Sample pass: no transaction involved.', 'Pase de ejemplo: no hubo transacción.')
+    : pass.onChain
+      ? tr('Confirmed on QoreChain Diana Testnet.', 'Confirmado en QoreChain Diana Testnet.')
+      : tr('Local demo: applied in this tab only, no transaction.', 'Demo local: aplicado solo en esta pestaña, sin transacción.');
+  const zeroized = tr(
+    'Unwrapped AES-256-GCM key and ML-KEM-1024 shared secret have been overwritten with zeros in browser memory.',
+    'La clave AES-256-GCM desenvuelta y el secreto compartido ML-KEM-1024 han sido sobrescritos con ceros en la memoria del navegador.'
+  );
+  if (!pass.revoked) {
+    return {
+      title: tr('ACCESS EXPIRED — ENCLAVE RAM ZEROIZED', 'ACCESO EXPIRADO — RAM DEL ENCLAVE BORRADA A CERO'),
+      heading: tr('Pass TTL elapsed', 'Venció el TTL del pase'),
+      body: `${tr(
+        'The time window granted by the patient has ended; the gateway no longer releases the key.',
+        'La ventana de tiempo concedida por el paciente terminó; el gateway ya no libera la clave.'
+      )} ${zeroized}`,
+    };
+  }
+  return {
+    title: pass.onChain
+      ? tr('ACCESS REVOKED ON-CHAIN — ENCLAVE RAM ZEROIZED', 'ACCESO REVOCADO ON-CHAIN — RAM DEL ENCLAVE BORRADA A CERO')
+      : tr('ACCESS REVOKED — ENCLAVE RAM ZEROIZED', 'ACCESO REVOCADO — RAM DEL ENCLAVE BORRADA A CERO'),
+    heading: tr('Revoked by the patient', 'Revocado por el paciente'),
+    body: `${tr(
+      'The patient revoked this pass (revokeAccess) or pulled the kill-switch (emergencyRevokeAll).',
+      'El paciente revocó este pase (revokeAccess) o activó el kill-switch (emergencyRevokeAll).'
+    )} ${where} ${zeroized}`,
+  };
+}
+
 type GrantFilterTab = 'active' | 'revoked' | 'all';
 
 interface UnsealedSessionState {
@@ -686,10 +727,7 @@ export function SpecialistPortalView(
                   </div>
                   <div className="flex flex-col min-w-0">
                     <h2 className="font-mono text-xs font-bold text-reb-pink tracking-tight uppercase truncate">
-                      {tr(
-                        'ACCESS REVOKED ON-CHAIN — ENCLAVE RAM ZEROIZED',
-                        'ACCESO REVOCADO ON-CHAIN — RAM DEL ENCLAVE BORRADA A CERO'
-                      )}
+                      {accessEndedNotice(revokedNoticePass, tr).title}
                     </h2>
                     <span className="font-mono text-[9px] text-reb-text-muted truncate">
                       {tr('PASS', 'PASE')} #{revokedNoticePass.id} // {revokedNoticePass.title}
@@ -705,20 +743,11 @@ export function SpecialistPortalView(
                 <div className="flex items-center gap-1.5 text-reb-pink font-mono text-[10px] font-bold uppercase">
                   <Lock className="w-3.5 h-3.5" />
                   <span>
-                    {tr(
-                      'Kill-Switch Executed by Patient',
-                      'Kill-Switch Ejecutado por el Paciente'
-                    )}{' '}
-                    ({revokedNoticePass.patientPseudonym})
+                    {accessEndedNotice(revokedNoticePass, tr).heading} ({revokedNoticePass.patientPseudonym})
                   </span>
                 </div>
                 <p className="font-mono text-[10px] text-reb-text-light leading-relaxed">
-                  {tr('On-chain', 'Transacción on-chain')}{' '}
-                  <code className="text-reb-pink">revokeAccess(bytes32)</code>{' '}
-                  {tr(
-                    'confirmed on QoreChain Diana Testnet. Unwrapped AES-256-GCM key and ML-KEM-1024 shared secret have been overwritten with zeros in browser memory.',
-                    'confirmada en QoreChain Diana Testnet. La clave AES-256-GCM desenvuelta y el secreto compartido ML-KEM-1024 han sido sobrescritos con ceros en la memoria del navegador.'
-                  )}
+                  {accessEndedNotice(revokedNoticePass, tr).body}
                 </p>
                 <div className="grid grid-cols-3 gap-1.5 pt-1 font-mono text-[9px]">
                   <div className="p-1.5 rounded bg-reb-surface/80 border border-reb-pink/30 text-reb-pink text-center">

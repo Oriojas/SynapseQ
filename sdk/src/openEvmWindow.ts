@@ -93,6 +93,8 @@ async function fetchAccountNumbers(
   };
 }
 
+let step = "start";
+
 async function main() {
   const mnemonic = (process.env.DEPLOYER_MNEMONIC ?? process.env.OEM_MNEMONIC ?? "").trim();
   if (!mnemonic) {
@@ -130,6 +132,7 @@ async function main() {
     `Window scope:   ${nativeOnly ? "native QOR transfers only" : allowedTargets.length ? `ONLY ${allowedTargets.join(", ")}` : "ANY target — UNBOUNDED (use only to deploy)"}`
   );
 
+  step = `reading the Cosmos account from ${restUrl}`;
   const { accountNumber, sequence } = await fetchAccountNumbers(restUrl, cosmosAddress);
   const msg = openEvmWindowMsg({
     sender: cosmosAddress,
@@ -144,8 +147,10 @@ async function main() {
     rest: restUrl,
   });
 
+  step = `connecting to the Tendermint RPC ${rpcUrl}`;
   const client = await StargateClient.connect(rpcUrl);
   try {
+    step = "signing (ML-DSA-87 hybrid) and broadcasting MsgOpenEVMWindow";
     const result = await signer.signAndBroadcast(client, {
       chainId,
       accountNumber,
@@ -167,6 +172,7 @@ async function main() {
     client.disconnect();
   }
 
+  step = `reading the window back from ${restUrl}`;
   console.log("Verified on-chain:");
   printWindow(await fetchEvmWindow({ rest: restUrl, address: cosmosAddress }));
   console.log(
@@ -177,6 +183,8 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.error(`Failed to open EVM window: ${err instanceof Error ? err.message : String(err)}`);
+  const cause = err instanceof Error ? (err.cause as { code?: string; message?: string } | undefined) : undefined;
+  console.error(`Failed to open EVM window while ${step}: ${err instanceof Error ? err.message : String(err)}`);
+  if (cause) console.error(`  cause: ${cause.code ?? ""} ${cause.message ?? ""}`.trimEnd());
   process.exit(1);
 });
