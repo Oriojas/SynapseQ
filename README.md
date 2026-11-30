@@ -65,10 +65,10 @@ The Post-Quantum dApp category asks for an EVM dApp whose sensitive actions have
 
 | # | Requirement | Status | Where it is implemented | How to check it |
 | :-: | :--- | :---: | :--- | :--- |
-| 1 | **Scoped EVM window** | ✅ | [`sdk/src/openEvmWindow.ts`](./sdk/src/openEvmWindow.ts) opens the window with `allowedTargets` restricted to `SynapseVaultRegistry`; [`sdk/src/evmWindow.ts`](./sdk/src/evmWindow.ts) classifies rejections; [`EvmWindowBadge.tsx`](./frontend/src/components/layout/EvmWindowBadge.tsx) shows the live state; the dApp blocks signing when the window does not cover the contract | `cd sdk && npm run evm:window-status`; gateway test 4 (`make test-gateway`); [section 12](#12-deploying-to-diana-and-the-scoped-evm-window) |
+| 1 | **Scoped EVM window** | ✅ | [`sdk/src/openEvmWindow.ts`](./sdk/src/openEvmWindow.ts) opens the window with `allowedTargets` restricted to `SynapseVaultRegistry`; [`sdk/src/evmWindow.ts`](./sdk/src/evmWindow.ts) classifies rejections; [`EvmWindowBadge.tsx`](./frontend/src/components/layout/EvmWindowBadge.tsx) shows the live state; the dApp blocks signing when the window does not cover the contract, except with QoreX, which opens a one-off window scoped to the contract inside each approval | `cd sdk && npm run evm:window-status`; gateway test 4 (`make test-gateway`); [section 12](#12-deploying-to-diana-and-the-scoped-evm-window) |
 | 2 | **`pqcVerify`** | ✅ | [`contracts/src/SynapseVaultRegistry.sol`](./contracts/src/SynapseVaultRegistry.sol): `registerBionicPart` and `logFirmwareUpdate` read the manufacturer key from `pqcKeyStatus` (`0x…0a02`) and verify the ML-DSA-87 signature with `pqcVerify` (`0x…0a01`). Fails closed. | On-chain transaction in [section 5](#5-verified-deployment-on-diana-testnet); 12 PQC tests in `make test-contracts` |
 | 3 | **QCAI audit in two phases** | ⏳ | [`docs/AUDIT.md`](./docs/AUDIT.md) and [`docs/audit/`](./docs/audit/) | Pending: the two dated PDF reports and the finding-by-finding mapping are not in the repository yet |
-| 4 | **Tests with Foundry or Hardhat** | ✅ | [`contracts/test/SynapseVaultRegistry.t.sol`](./contracts/test/SynapseVaultRegistry.t.sol) (Foundry) | `make test-contracts` → 36 passed, 0 failed |
+| 4 | **Tests with Foundry or Hardhat** | ✅ | [`contracts/test/SynapseVaultRegistry.t.sol`](./contracts/test/SynapseVaultRegistry.t.sol) (Foundry) | `make test-contracts` → 45 passed, 0 failed |
 
 ---
 
@@ -111,10 +111,13 @@ The Post-Quantum dApp category asks for an EVM dApp whose sensitive actions have
 | Live frontend demo (Railway) | Landing: https://frontend-production-e37aa7c2.up.railway.app/ · dApp: https://frontend-production-e37aa7c2.up.railway.app/app.html |
 | Demo video (YouTube) | https://youtu.be/39m5lv153FM?si=zkCg27hJidi3Deck |
 | Network | QoreChain Diana Testnet, Chain ID `9800`, RPC `https://evm-testnet.qore.host` |
-| Contract `SynapseVaultRegistry` | `0x0f6c2bbbb4137e7809669C05b075616556A2c2d6` |
-| Deployer address (`qor1…`, as listed on the project page) | <!-- TODO: add deployer qor1 address --> Pending |
-| `registerBionicPart` transaction verified by `pqcVerify` (ML-DSA-87, 4,627-byte signature) | `0x427672fad7e92681e4debf88386946d598d1c96dc0c8a47f3d520bf7e0a1097f` (571,648 gas) |
-| Registered HBOM part `DIANA-BCI-001` (`partId`) | `0x9dbc0f0a3521487e0665848ff4bacf1934888f10f479869d6f617858fbb58c8c` |
+| Contract `SynapseVaultRegistry` (v3, audit remediation) | `0x0bB566dFE3225697dB2258c018D2963F6F224e70` |
+| Deployer address | `0xBc8f6429D543fA567a64c77d9e8a969EAc832335` · `qor1hj8kg2w4g0a9v7nyca7eaz5kn6kgxge44p5n5u` |
+| Deployment transaction | `0x00449b6bf9764126bd5d4e413449fc3601617441326f95df04bdb34f838ac603` (2,661,372 gas, block 10857315) |
+| Ephemeral pass (commitments only, 228-byte calldata) | `grantTimedAccess` `0xc92a4fb30a413147f70affeece026b041ebb3657d4522517cfaa7b0557aefcf2` (211,810 gas) |
+| Kill-switch | `emergencyRevokeAll` `0xcf44d6d59eb66eda745d1f6528c7c5eb9707f06f968bf509b35c30418a9bdb4b` (45,972 gas); the gateway then refuses the release with 403 |
+| Scoped EVM window (account `0xBc8f…2335`, `allowedTargets = [contract]`) | Contract call **admitted**: `0xb7c935fbc63353ec313f3c8311821340d3e3eaf848bd1a48a604bf011c3f5caa` (28,872 gas). Transfer to `0x…dEaD` **refused by the node** before broadcast: *"the window does not list 0x…dEaD as an allowed recipient"* |
+| Previous contract (v2) | `0x0f6c2bbbb4137e7809669C05b075616556A2c2d6` · `registerBionicPart` verified by `pqcVerify` (ML-DSA-87, 4,627-byte signature): `0x427672fad7e92681e4debf88386946d598d1c96dc0c8a47f3d520bf7e0a1097f` (571,648 gas) · part `DIANA-BCI-001` `0x9dbc0f0a3521487e0665848ff4bacf1934888f10f479869d6f617858fbb58c8c` |
 | Precompiles called by the contract | `pqcVerify` `0x0000000000000000000000000000000000000a01`, `pqcKeyStatus` `0x0000000000000000000000000000000000000a02` |
 
 **Negative check on the real precompile.** By `eth_call` against Diana we confirmed that the precompile accepts signatures produced by `pqSign` and rejects the same signature over an altered message.
@@ -137,8 +140,8 @@ The source and compiler settings are in this repository ([`contracts/foundry.tom
 
 | Suite | Result | Command |
 | :--- | :--- | :--- |
-| Smart contract (Foundry) | **36 passed, 0 failed** — includes 12 PQC tests and 1 fuzz test | `make test-contracts` |
-| Key-Release Gateway | **4 of 4 suites pass** — Shamir 2-of-3; commitments, release, blob token, kill-switch, shredding; abuse limits; EVM authorisation window | `make test-gateway` |
+| Smart contract (Foundry) | **45 passed, 0 failed** — includes 12 PQC tests, 9 tests for bearer consent, KEM key version and pagination, and 1 fuzz test | `make test-contracts` |
+| Key-Release Gateway | **7 of 7 suites pass** — Shamir 2-of-3; commitments, release, blob token, kill-switch, shredding; abuse limits; EVM authorisation window; security-audit regressions (H-1, L-2, M-1, M-2, M-5); rate limits behind a trusted proxy; SIWE-bound, versioned ML-KEM key derivation | `make test-gateway` |
 | Post-quantum defence simulation | **5 of 5 vectors pass** — harvest-now-decrypt-later, 1-bit tampering, SHAKE-256 mismatch, ML-DSA-87 forgery, storage router | `make test-quantum` |
 | CBOM | CycloneDX 1.6 report validates | `make cbom` |
 | Everything, as CI runs it | lint + contracts + SDK + gateway + frontend build | `make test` |
@@ -318,14 +321,16 @@ The frontend has two entry points: a narrative landing page (`/`, English by def
 - `extendAccess(recordId, extraSeconds)` — extends an **active** pass; it cannot revive an expired or revoked one.
 - `revokeAccess(recordId)` — revokes one pass.
 - `emergencyRevokeAll()` — O(1) kill-switch: bumps the patient's epoch and invalidates all earlier passes (~45k gas).
-- `isAccessValid(recordId)` / `getGrantMetadata(recordId)` / `getGrantsBySpecialist(specialist)` — read by the gateway and by the specialist's inbox.
+- `isAccessValid(recordId)` / `getGrantMetadata(recordId)` — read by the gateway.
+- `getGrantsBySpecialistPage(specialist, offset, limit)` / `getGrantsByPatientPage(...)` — paginated lists (at most `MAX_PAGE_SIZE = 100` per page). Anyone can address passes to a specialist, so the inbox reads only the newest 50.
 
 ### Module 2 — HBOM registry and bionic firmware
 
 - `registerBionicPart(bearer, zone, modelName, serialNumber, firmwareHash, calibrationHash, pqcSignature) → partId` — called by the manufacturer. Stores `keccak256` of the ML-DSA-87 signature and emits the full signature in `FirmwareAttestation`.
 - `logFirmwareUpdate(partId, newFirmwareHash, newCalibrationHash, pqcSignature)` — manufacturer only.
+- **Bearer consent (audit L-1).** A registered part stays **pending** until its bearer calls `acceptPart(partId)`; `rejectPart(partId)` erases it with its history so a legitimate manufacturer can register it again. Pending parts are not in the inventory, cannot be linked to passes and cannot be patched or change status. The dApp shows the bearer a panel to accept or reject them.
 - `updatePartStatus(partId, newStatus)` — `DECOMMISSIONED` is terminal.
-- `getBionicPart(partId)` / `getPartsByBearer(bearer)` / `getFirmwareHistory(partId)` — inventory and history.
+- `getBionicPart(partId)` / `isPartAccepted(partId)` / `getPendingPartsByBearer(bearer, offset, limit)` / `getPartsByBearerPage(bearer, offset, limit)` / `getFirmwareHistoryPage(partId, offset, limit)` — inventory and history, paginated.
 
 Both write functions read the manufacturer's registered key with `pqcKeyStatus(msg.sender)` and verify the signature with `pqcVerify`. The signed message is `firmwareAttestationMessage(partId, version, firmwareHash, calibrationHash)`.
 
@@ -342,7 +347,8 @@ OEM_MNEMONIC=… SYNAPSE_VAULT_ADDRESS=… npm run oem -- update --part 0x<PART_
 
 ### Module 3 — On-chain directory of ML-KEM-1024 public keys
 
-- `registerKemPublicKey(bytes pubKey)` — publishes a 1,568-byte ML-KEM-1024 key or a 1,720-byte hybrid QoreSeal recipient key.
+- `registerKemPublicKey(bytes pubKey)` — publishes the caller's 1,568-byte ML-KEM-1024 public key (the directory accepts exactly 1,568 bytes; the hybrid X25519 part of a QoreSeal recipient is not stored here).
+- `kemKeyVersion(address)` — version of the published key; every `registerKemPublicKey` bumps it (audit M-3). The dApp derives key version *n* from a SIWE (EIP-4361) signature bound to domain, account, chain ID, contract and version, so the key can be rotated and older versions re-derived to open older passes.
 - `getKemPublicKey(address)` / `hasKemPublicKey(address)` — resolved by the patient before sealing.
 
 ---
@@ -371,8 +377,8 @@ make down     # stop what make init started
 | `make build` | First-time install and build of all four packages |
 | `make init` / `make down` | Start / stop the local stack (only the processes it started) |
 | `make test` | `lint` + `test-contracts` + `test-sdk` + `test-gateway` + `test-front` |
-| `make test-contracts` | 36 Foundry tests (`forge test -vvv`) |
-| `make test-gateway` | 4 gateway suites |
+| `make test-contracts` | 45 Foundry tests (`forge test -vvv`) |
+| `make test-gateway` | 7 gateway suites |
 | `make test-sdk` / `make test-quantum` | Type-check, lint and the 5-vector defence simulation |
 | `make test-front` | Strict type-check and production build |
 | `make cbom` | Validate [`cbom-report.json`](./cbom-report.json) (CycloneDX 1.6) |
@@ -426,7 +432,7 @@ SynapseQ/
 ├── contracts/                         # Foundry, Solidity 0.8.24
 │   ├── src/SynapseVaultRegistry.sol   # v2: commitments + O(1) kill-switch + HBOM pqcVerify + ML-KEM PKI
 │   ├── src/dev/MockQorePqc.sol        # Local mock of the precompiles, Anvil only
-│   ├── test/SynapseVaultRegistry.t.sol# 36 tests
+│   ├── test/SynapseVaultRegistry.t.sol# 45 tests
 │   └── script/DeploySynapseVault.s.sol
 ├── sdk/src/                           # Browser-safe post-quantum SDK
 │   ├── pqc.ts                         # QoreSeal (ML-KEM-1024 / hybrid), ML-DSA-87, SHAKE-256
@@ -439,7 +445,7 @@ SynapseQ/
 │   └── demo.ts                        # 7-step end-to-end demo
 ├── gateway/src/                       # Zero-Trust Key-Release Gateway
 │   ├── server.ts, auth.ts, chain.ts, store.ts
-│   └── test.ts                        # 4 suites
+│   └── test.ts                        # 7 suites
 ├── frontend/                          # Landing (index.html) + dApp (app.html)
 ├── .railway/                          # Deployment as code
 ├── .github/workflows/ci.yml           # CI

@@ -188,7 +188,28 @@ type WritableFunction =
   | 'emergencyRevokeAll'
   | 'registerBionicPart'
   | 'logFirmwareUpdate'
-  | 'updatePartStatus';
+  | 'updatePartStatus'
+  | 'acceptPart'
+  | 'rejectPart';
+
+/** A bionic part as stored on-chain (getBionicPart) plus its acceptance state (audit L-1). */
+export interface OnChainPart {
+  readonly partId: `0x${string}`;
+  readonly accepted: boolean;
+  readonly bearer: Address;
+  readonly manufacturer: Address;
+  readonly implantedAt: bigint;
+  readonly firmwareVersion: number;
+  readonly zone: number;
+  readonly status: number;
+  readonly firmwareHash: `0x${string}`;
+  readonly calibrationHash: `0x${string}`;
+  readonly modelName: string;
+  readonly serialNumber: string;
+}
+
+/** Newest entries shown per list: anyone can append to a specialist's inbox, so never read it all. */
+const PAGE_WINDOW = 50n;
 
 function bi(en: string, es: string): string {
   return detectDappLocale() === 'es' ? es : en;
@@ -296,6 +317,9 @@ export function useSynapseVault() {
     if (qorex) return qorex;
     return availableWallets[0];
   }, [availableWallets, selectedWalletId]);
+
+  /** QoreX opens a per-transaction EVM window (scoped to the called contracts) inside its approval. */
+  const walletManagesEvmWindow = Boolean(activeWalletEntry?.isQoreX);
 
   const chain = useMemo(
     () =>
@@ -492,8 +516,11 @@ export function useSynapseVault() {
           bi('No RPC configured (VITE_QORECHAIN_RPC_URL).', 'No hay RPC configurado (VITE_QORECHAIN_RPC_URL).')
         );
       const wallet = await getWalletClient();
-      // Bounded EVM window: refuse early (no wallet prompt) if the window cannot admit this call
-      const win = evmWindowEnforced ? await refreshEvmWindow() : null;
+      // Bounded EVM window: refuse early (no wallet prompt) if the window cannot admit this call.
+      // QoreX is the exception: when no window covers a transaction, the same QoreX approval opens a
+      // one-off window scoped to the contracts the transaction calls (QoreX docs: an app sending
+      // through QoreX "no necesita ninguna ventana abierta de antemano"). Blocking would stop it.
+      const win = evmWindowEnforced && !walletManagesEvmWindow ? await refreshEvmWindow() : null;
       if (win) {
         const problem = windowBlocksTarget(win, contractAddress);
         if (problem) throw new Error(describeEvmWindowProblem(problem, contractAddress));
@@ -537,7 +564,7 @@ export function useSynapseVault() {
         setIsTxPending(false);
       }
     },
-    [contractAddress, evmWindowEnforced, getWalletClient, publicClient, refreshEvmWindow]
+    [contractAddress, evmWindowEnforced, getWalletClient, publicClient, refreshEvmWindow, walletManagesEvmWindow]
   );
 
   const signMessage = useCallback(
@@ -592,11 +619,19 @@ export function useSynapseVault() {
     async (specialist: Address): Promise<SpecialistGrantsResult> => {
       if (!contractAddress || !publicClient)
         throw new Error(bi('Chain not configured.', 'Cadena no configurada.'));
-      const ids = await publicClient.readContract({
+      // Paginated (audit hardening): read only the newest PAGE_WINDOW grants of the inbox
+      const [, total] = await publicClient.readContract({
         address: contractAddress,
         abi: SYNAPSE_VAULT_ABI,
-        functionName: 'getGrantsBySpecialist',
-        args: [specialist],
+        functionName: 'getGrantsBySpecialistPage',
+        args: [specialist, 0n, 0n],
+      });
+      const offset = total > PAGE_WINDOW ? total - PAGE_WINDOW : 0n;
+      const [ids] = await publicClient.readContract({
+        address: contractAddress,
+        abi: SYNAPSE_VAULT_ABI,
+        functionName: 'getGrantsBySpecialistPage',
+        args: [specialist, offset, PAGE_WINDOW],
       });
       const uniqueIds = [...new Set(ids.map((id) => id.toLowerCase() as `0x${string}`))];
       const settled = await Promise.allSettled(
@@ -620,6 +655,80 @@ export function useSynapseVault() {
     [contractAddress, publicClient]
   );
 
+  /** Audit M-3: version of the account's published ML-KEM key (0 = never published). */
+  const getKemKeyVersion = useCallback(
+    async (account: Address): Promise<number> => {
+      if (!contractAddress || !publicClient) return 0;
+      return Number(
+        await publicClient.readContract({
+          address: contractAddress,
+          abi: SYNAPSE_VAULT_ABI,
+          functionName: 'kemKeyVersion',
+          args: [account],
+        })
+      );
+    },
+    [contractAddress, publicClient]
+  );
+
+  /** Audit L-1: parts registered in the account's name — pending acceptance and accepted. */
+  const getBearerParts = useCallback(
+    async (bearer: Address): Promise<{ pending: OnChainPart[]; accepted: OnChainPart[] }> => {
+      if (!contractAddress || !publicClient) return { pending: [], accepted: [] };
+      const read = async (fn: 'getPendingPartsByBearer' | 'getPartsByBearerPage', accepted: boolean) => {
+        const [, total] = await publicClient.readContract({
+          address: contractAddress,
+          abi: SYNAPSE_VAULT_ABI,
+          functionName: fn,
+          args: [bearer, 0n, 0n],
+        });
+        const offset = total > PAGE_WINDOW ? total - PAGE_WINDOW : 0n;
+        const [ids] = await publicClient.readContract({
+          address: contractAddress,
+          abi: SYNAPSE_VAULT_ABI,
+          functionName: fn,
+          args: [bearer, offset, PAGE_WINDOW],
+        });
+        const settled = await Promise.allSettled(
+          ids.map((partId) =>
+            publicClient.readContract({
+              address: contractAddress,
+              abi: SYNAPSE_VAULT_ABI,
+              functionName: 'getBionicPart',
+              args: [partId],
+            })
+          )
+        );
+        const parts: OnChainPart[] = [];
+        settled.forEach((r, i) => {
+          if (r.status !== 'fulfilled') return;
+          const p = r.value;
+          parts.push({
+            partId: ids[i],
+            accepted,
+            bearer: p.bearer,
+            manufacturer: p.manufacturer,
+            implantedAt: p.implantedAt,
+            firmwareVersion: Number(p.firmwareVersion),
+            zone: Number(p.zone),
+            status: Number(p.status),
+            firmwareHash: p.firmwareHash,
+            calibrationHash: p.calibrationHash,
+            modelName: p.modelName,
+            serialNumber: p.serialNumber,
+          });
+        });
+        return parts;
+      };
+      const [pending, accepted] = await Promise.all([
+        read('getPendingPartsByBearer', false),
+        read('getPartsByBearerPage', true),
+      ]);
+      return { pending, accepted };
+    },
+    [contractAddress, publicClient]
+  );
+
   return {
     isConnected: Boolean(walletAddress),
     isChainConfigured: Boolean(contractAddress && publicClient),
@@ -628,6 +737,7 @@ export function useSynapseVault() {
     selectWallet,
     evmWindow,
     evmWindowEnforced,
+    walletManagesEvmWindow,
     refreshEvmWindow,
     walletAddress,
     chainId: targetChainId,
@@ -640,6 +750,10 @@ export function useSynapseVault() {
     queryKemPublicKeyOnChain,
     getGrantMetadata,
     getGrantsForSpecialist,
+    getKemKeyVersion,
+    getBearerParts,
+    acceptPartOnChain: (partId: `0x${string}`) => write('acceptPart', [partId], 'acceptPart (HBOM)'),
+    rejectPartOnChain: (partId: `0x${string}`) => write('rejectPart', [partId], 'rejectPart (HBOM)'),
     publishKemPublicKeyOnChain: (pubKeyHex: `0x${string}`) =>
       write('registerKemPublicKey', [pubKeyHex], 'registerKemPublicKey (ML-KEM-1024)'),
     grantTimedAccessOnChain: (p: {

@@ -49,7 +49,7 @@ The jury scores by hand and checks the team's claims against the repository and 
 | :--- | :--- |
 | AI audited v1 and forced the redesign to v2 | [`docs/informe-revision-key-release-gateway.md`](./docs/informe-revision-key-release-gateway.md): 11 of 11 vulnerable before, 13 of 13 checks fixed after |
 | A second audit found 10 problems that are still open | [`docs/AUDITORIA-SEGURIDAD.md`](./docs/AUDITORIA-SEGURIDAD.md), table in section 2 |
-| Generated code is validated by tests, not by the agent's word | `make test`: 36 Foundry tests passing, 4 gateway suites, 5-vector Q-Day simulation |
+| Generated code is validated by tests, not by the agent's word | `make test`: 45 Foundry tests passing, 7 gateway suites, 5-vector Q-Day simulation |
 | `pqcVerify` verification is real, not simulated | Contract `0x0f6c2bbbb4137e7809669C05b075616556A2c2d6` and transaction `0x427672fad7e92681e4debf88386946d598d1c96dc0c8a47f3d520bf7e0a1097f` on Diana (Chain ID 9800) |
 | No agent committed on its own | `git log`: the author of every commit is a team member. Six commits carry Claude's `Co-Authored-By` line, which records AI assistance on that change |
 | The interface was generated and then selected by humans | Three exported variants in [`.stitch/designs/`](./.stitch/designs/) |
@@ -80,7 +80,7 @@ flowchart TB
     end
 
     subgraph VERIFY["Deterministic verification gate (tests, CBOM and on-chain receipts)"]
-        FOUNDRY["36 Foundry tests + MockQorePqc + fuzzing"]
+        FOUNDRY["45 Foundry tests + MockQorePqc + fuzzing"]
         GW_TEST["4 Key-Release Gateway suites + 5 Q-Day defence vectors"]
         CBOM["CycloneDX CBOM 1.6 check (make cbom)"]
         DIANA["Real verification on QoreChain Diana Testnet (Chain ID 9800)"]
@@ -222,7 +222,7 @@ The team's practical conclusion: the agent that writes the code must not be the 
 - **Designs generated with Stitch MCP:** [`.stitch/designs/`](./.stitch/designs/)
 - **Simulator of 5 quantum attack vectors:** [`sdk/src/quantumDefenseSim.ts`](./sdk/src/quantumDefenseSim.ts) (`make test-quantum`)
 - **CycloneDX CBOM 1.6:** [`cbom-report.json`](./cbom-report.json) (`make cbom`)
-- **36 Foundry tests (PQC precompiles and fuzzing):** [`contracts/test/SynapseVaultRegistry.t.sol`](./contracts/test/SynapseVaultRegistry.t.sol) (`make test-contracts`)
+- **45 Foundry tests (PQC precompiles, bearer consent, key version, pagination and fuzzing):** [`contracts/test/SynapseVaultRegistry.t.sol`](./contracts/test/SynapseVaultRegistry.t.sol) (`make test-contracts`)
 - **4 Key-Release Gateway and EVM-window suites:** [`gateway/src/test.ts`](./gateway/src/test.ts) (`make test-gateway`)
 - **Rules for coding agents:** [`CLAUDE.md`](./CLAUDE.md)
 

@@ -9,7 +9,7 @@ import {
   type SealKeyPair,
   type SealMode,
 } from "@qorechain/qoreseal";
-import { bytesToHex, hexToBytes, keccak256 } from "viem";
+import { bytesToHex, getAddress, hexToBytes, keccak256 } from "viem";
 
 export {
   buildRegisterKemKeyMessage,
@@ -108,11 +108,53 @@ export function deriveKemKeyPairFromSeed(seed: Uint8Array): KemKeyPair {
   };
 }
 
-/** Fixed message a wallet signs to derive its ML-KEM-1024 key (ECDSA RFC 6979 is deterministic). */
-export const KEM_DERIVATION_MESSAGE =
-  "SynapseQ ML-KEM-1024 key derivation v1\nSigning this does NOT authorize any transaction.";
+/** Parameters that bind the ML-KEM key derivation to ONE dApp, account, chain, contract and version. */
+export interface KemDerivationContext {
+  /** Host of the dApp that asks for the signature, e.g. `synapseq.up.railway.app` (window.location.host). */
+  readonly domain: string;
+  /** Origin of the dApp, e.g. `https://synapseq.up.railway.app` (window.location.origin). */
+  readonly uri: string;
+  /** EIP-55 or lower-case 0x address of the specialist. */
+  readonly address: `0x${string}`;
+  readonly chainId: number;
+  /** SynapseVaultRegistry address whose directory publishes the resulting public key. */
+  readonly contract: `0x${string}`;
+  /** Key version (1, 2, …). Bump it to rotate the key; old versions can still be re-derived. */
+  readonly version: number;
+}
 
-/** Derives the QoreSeal key pair from the wallet's signature over KEM_DERIVATION_MESSAGE. */
+/**
+ * EIP-4361 (Sign-In with Ethereum) message whose signature seeds the specialist's ML-KEM-1024 key.
+ *
+ * Audit M-3: the old fixed text could be requested by ANY website and always produced the same key.
+ * Using the SIWE format lets wallets (MetaMask, etc.) verify `domain` against the requesting site
+ * and warn on mismatch, and the key is bound to account, chain, contract and version, so it can be
+ * rotated without touching the smart contract. Every field is deterministic on purpose (same inputs ->
+ * same signature with RFC 6979 wallets -> same key): there is no random nonce or current time.
+ */
+export function buildKemDerivationMessage(ctx: KemDerivationContext): string {
+  if (!Number.isInteger(ctx.version) || ctx.version < 1) throw new Error("KEM key version must be >= 1");
+  if (!/^0x[0-9a-fA-F]{40}$/.test(ctx.address) || !/^0x[0-9a-fA-F]{40}$/.test(ctx.contract)) {
+    throw new Error("Invalid address or contract for KEM derivation");
+  }
+  return [
+    `${ctx.domain} wants you to sign in with your Ethereum account:`,
+    getAddress(ctx.address),
+    "",
+    `Derive my SynapseQ ML-KEM-1024 decryption key (version ${ctx.version}). This does NOT authorize any transaction. Only sign this message on ${ctx.domain}.`,
+    "",
+    `URI: ${ctx.uri}`,
+    "Version: 1",
+    `Chain ID: ${ctx.chainId}`,
+    `Nonce: SynapseQKemV${ctx.version}`,
+    "Issued At: 2026-01-01T00:00:00.000Z",
+    "Resources:",
+    `- urn:synapseq:vault:${ctx.chainId}:${getAddress(ctx.contract)}`,
+    `- urn:synapseq:kem-key-version:${ctx.version}`,
+  ].join("\n");
+}
+
+/** Derives the QoreSeal key pair from the wallet's signature over buildKemDerivationMessage(…). */
 export function deriveKemKeyPairFromSignature(signatureHex: `0x${string}`): KemKeyPair {
   return deriveKemKeyPairFromSeed(shake256(hexToBytes(signatureHex), { dkLen: 32 }));
 }

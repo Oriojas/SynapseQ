@@ -31,6 +31,12 @@ const QORECHAIN_REST_URL =
   process.env.QORECHAIN_REST_URL || (IS_LOCAL_RPC ? "" : DIANA_REST_URL);
 const CONTRACT_ADDRESS = process.env.SYNAPSE_VAULT_ADDRESS ?? "";
 const PINATA_JWT = process.env.PINATA_JWT || undefined;
+// Reverse proxies in front of the gateway (Railway = 1). Required for per-client rate limits.
+const TRUST_PROXY_HOPS = Number(process.env.TRUST_PROXY_HOPS ?? 0);
+if (!Number.isInteger(TRUST_PROXY_HOPS) || TRUST_PROXY_HOPS < 0 || TRUST_PROXY_HOPS > 5) {
+  console.error("TRUST_PROXY_HOPS must be an integer between 0 and 5.");
+  process.exit(1);
+}
 const CORS_ORIGINS = (process.env.CORS_ORIGIN ?? "http://localhost:5173,http://127.0.0.1:5173")
   .split(",")
   .map((o) => o.trim())
@@ -57,6 +63,7 @@ const server = createGatewayServer({
   store,
   pinataJwt: PINATA_JWT,
   corsOrigins: CORS_ORIGINS,
+  trustProxyHops: TRUST_PROXY_HOPS,
   evmWindowReader: QORECHAIN_REST_URL
     ? (address: string) => fetchEvmWindowStatus(QORECHAIN_REST_URL, address)
     : undefined,
@@ -68,6 +75,7 @@ server.listen(PORT, HOST, () => {
   console.log(`QoreChain RPC:  ${RPC_URL} (Chain ID ${CHAIN_ID})`);
   console.log(`Vault Contract: ${CONTRACT_ADDRESS}`);
   console.log(`CORS origins:   ${CORS_ORIGINS.join(", ")}`);
+  console.log(`Client IP:      ${TRUST_PROXY_HOPS > 0 ? `X-Forwarded-For (${TRUST_PROXY_HOPS} trusted proxy hop(s))` : "TCP peer address (no proxy)"}`);
   console.log(`EVM window:     ${QORECHAIN_REST_URL ? `checked via ${QORECHAIN_REST_URL}` : "not enforced (local chain)"}`);
   console.log(`Pinata Proxy:   ${PINATA_JWT ? "ENABLED (server-side JWT)" : "LOCAL FALLBACK"}`);
   console.log("=========================================================");

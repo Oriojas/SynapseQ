@@ -17,6 +17,8 @@ export interface PinataUploadConfig {
   fileName?: string;
   /** Optional key-value metadata (never include sensitive medical plaintext!) */
   metadata?: Record<string, string>;
+  /** Whether to retain the uploaded blob in process memory cache. Set false in multi-user servers. Default: true */
+  cacheInMemory?: boolean;
 }
 
 export interface PinataUploadResult {
@@ -83,7 +85,9 @@ export async function uploadEncryptedBlobToPinata(
     Timestamp: string;
   };
 
-  memoryBlobCache.set(data.IpfsHash, encryptedBlob);
+  if (config.cacheInMemory !== false) {
+    memoryBlobCache.set(data.IpfsHash, encryptedBlob);
+  }
 
   return {
     cid: data.IpfsHash,
@@ -132,7 +136,8 @@ export async function unpinFromPinata(cid: string, jwt: string): Promise<boolean
     },
   });
   if (response.status === 404) {
-    return false;
+    memoryBlobCache.delete(cleanCid);
+    return true;
   }
   if (!response.ok) {
     throw new Error(`Pinata unpin failed (${response.status}): ${await response.text()}`);

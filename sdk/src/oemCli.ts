@@ -88,7 +88,7 @@ async function main() {
       firmwareHash: hashInput(arg("firmware")),
       calibrationHash: hashInput(arg("calibration", "default-calibration")),
     });
-    console.log(`Registered part ${res.partId}`);
+    console.log(`Registered part ${res.partId} (PENDING: the bearer must accept it with acceptPart)`);
     console.log(`  ML-DSA-87 signature ${res.signatureBytes} B verified ON-CHAIN • gas ${res.gasUsed} • tx ${res.hash}`);
     return;
   }

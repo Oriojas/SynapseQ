@@ -7,6 +7,8 @@ export interface EvmWindowBadgeProps {
   readonly enforced: boolean;
   readonly contract: string | undefined;
   readonly onRefresh: () => void;
+  /** QoreX opens a one-off window, scoped to the called contract, inside each approval. */
+  readonly managedByWallet?: boolean;
 }
 
 /**
@@ -14,7 +16,7 @@ export interface EvmWindowBadgeProps {
  * the SynapseQ contract AND is bounded to it ("ventana EVM acotada"); amber when it works but is
  * unbounded; pink when the next transaction would be refused by the EVM lane.
  */
-export function EvmWindowBadge({ window: win, enforced, contract, onRefresh }: EvmWindowBadgeProps): React.JSX.Element | null {
+export function EvmWindowBadge({ window: win, enforced, contract, onRefresh, managedByWallet = false }: EvmWindowBadgeProps): React.JSX.Element | null {
   const { tr } = useI18n();
   if (!enforced || !contract) return null;
 
@@ -27,7 +29,15 @@ export function EvmWindowBadge({ window: win, enforced, contract, onRefresh }: E
 
   if (win) {
     const problem = windowBlocksTarget(win, contract);
-    if (problem) {
+    if (problem && managedByWallet) {
+      // No covering window, but QoreX will open one for this single transaction, scoped to the contract
+      tone = 'border-reb-mint/60 text-reb-mint';
+      label = tr('EVM Window: per transaction (QoreX)', 'Ventana EVM: por transacción (QoreX)');
+      title = tr(
+        `QoreX opens a one-off window for each transaction, scoped to ${contract}, inside the same approval. No window needs to be opened beforehand.`,
+        `QoreX abre una ventana para cada transacción, acotada a ${contract}, dentro de la misma aprobación. No hace falta abrir una ventana antes.`
+      );
+    } else if (problem) {
       label =
         problem === 'no-window'
           ? tr('No EVM Window', 'Sin ventana EVM')

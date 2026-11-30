@@ -8,7 +8,7 @@ import {
   encryptAndSealDocument,
   generateDsaKeyPair,
   generateKemKeyPair,
-  KEM_DERIVATION_MESSAGE,
+  buildKemDerivationMessage,
   unsealAndDecryptDocument,
 } from '@sdk/pqc';
 import {
@@ -26,6 +26,8 @@ import { TacticalGpsBackground } from '@/components/layout/TacticalGpsBackground
 import { EvmWindowBadge } from '@/components/layout/EvmWindowBadge';
 import { PatientVaultView, type SealGrantRequest } from '@/components/patient/PatientVaultView';
 import { CyberHbomView } from '@/components/hbom/CyberHbomView';
+import { PendingPartsPanel } from '@/components/hbom/PendingPartsPanel';
+import type { OnChainPart } from '@/hooks/useSynapseVault';
 import {
   SpecialistPortalView,
   type ChainGrantSyncState,
@@ -129,6 +131,38 @@ function getOemToolHint(tr: (en: string, es: string) => string): string {
   );
 }
 
+const ZONE_LABELS = ['NEURAL', 'OCULAR', 'CARDIOVASCULAR', 'LOCOMOTOR', 'ORGAN', 'SUBDERMAL'] as const;
+const STATUS_LABELS = ['ACTIVE', 'MAINTENANCE', 'DECOMMISSIONED'] as const;
+
+/** An ACCEPTED on-chain part, shaped for the HBOM catalogue and the patient's part selector. */
+function onChainPartToCatalog(part: OnChainPart): MockBionicPart {
+  return {
+    partId: part.partId,
+    isSample: false,
+    onChain: true,
+    modelName: part.modelName,
+    serialNumber: part.serialNumber,
+    zone: ZONE_LABELS[part.zone] ?? 'NEURAL',
+    zoneIndex: part.zone,
+    status: STATUS_LABELS[part.status] ?? 'ACTIVE',
+    statusIndex: part.status,
+    manufacturerName: `OEM ${part.manufacturer.slice(0, 6)}…${part.manufacturer.slice(-4)}`,
+    manufacturerAddress: part.manufacturer,
+    firmwareVersion: part.firmwareVersion,
+    firmwareSemver: `v${part.firmwareVersion}`,
+    firmwareHash: part.firmwareHash,
+    calibrationHash: part.calibrationHash,
+    calibrationScorePct: 100,
+    implantedBlock: Number(part.implantedAt),
+  };
+}
+
+/**
+ * Audit M-3: the specialist's ML-KEM key is derived from a SIWE signature bound to this dApp's domain,
+ * the account, chain, contract and a KEY VERSION. The version is the smart contract's
+ * `kemKeyVersion(account)`, bumped by every registerKemPublicKey (rotation). Older versions can still
+ * be re-derived to open passes sealed before a rotation.
+ */
 export function App(): React.JSX.Element {
   const { locale, setLocale, tr } = useI18n();
   const env = useMemo(() => getFrontendEnvConfig(), []);
@@ -155,6 +189,10 @@ export function App(): React.JSX.Element {
   // Specialist ML-KEM-1024 key: random (ephemeral) until derived from the wallet's signature
   const [specialistKemKeyPair, setSpecialistKemKeyPair] = useState(() => generateKemKeyPair());
   const [keySource, setKeySource] = useState<'wallet' | 'ephemeral'>('ephemeral');
+  /** Version published on-chain (0 = never published). */
+  const [kemVersion, setKemVersion] = useState<number>(0);
+  /** Version of the key pair currently held in memory (0 = none derived yet). */
+  const [heldKemVersion, setHeldKemVersion] = useState<number>(0);
   const [oemDsaKeyPair] = useState(() => generateDsaKeyPair());
   const [isKeyPublishedOnChain, setIsKeyPublishedOnChain] = useState<boolean>(false);
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
@@ -203,10 +241,21 @@ export function App(): React.JSX.Element {
   }, []);
 
   // A wallet-derived key belongs to one account: drop it when the account changes
+  const { getKemKeyVersion } = vault;
   useEffect(() => {
     setKeySource('ephemeral');
     setSpecialistKemKeyPair(generateKemKeyPair());
-  }, [vault.walletAddress]);
+    setHeldKemVersion(0);
+    setKemVersion(0);
+    if (!vault.walletAddress || !vault.isChainConfigured) return;
+    let mounted = true;
+    getKemKeyVersion(vault.walletAddress)
+      .then((v) => mounted && setKemVersion(v))
+      .catch(() => undefined);
+    return () => {
+      mounted = false;
+    };
+  }, [vault.walletAddress, vault.isChainConfigured, getKemKeyVersion]);
 
   // The "registered on-chain" badge reflects the real directory, never an assumption
   const { queryKemPublicKeyOnChain } = vault;
@@ -359,13 +408,39 @@ export function App(): React.JSX.Element {
     [env.gatewayUrl, tr, vault]
   );
 
-  const deriveWalletKemKey = useCallback(async () => {
-    const signature = await vault.signMessage(KEM_DERIVATION_MESSAGE);
-    const pair = deriveKemKeyPairFromSignature(signature);
-    setSpecialistKemKeyPair(pair);
-    setKeySource('wallet');
-    return pair;
-  }, [vault]);
+  /**
+   * Derives the specialist's ML-KEM key for `version` (default: the current one) from a SIWE signature
+   * bound to this dApp's domain, the account, chain, contract and version (audit M-3).
+   */
+  const deriveWalletKemKey = useCallback(
+    async (version?: number) => {
+      if (!vault.walletAddress || !vault.contractAddress) {
+        throw new Error(
+          tr(
+            'Connect a wallet and configure the contract to derive your key.',
+            'Conecta una wallet y configura el contrato para derivar tu clave.'
+          )
+        );
+      }
+      const v = version ?? Math.max(kemVersion, 1);
+      const message = buildKemDerivationMessage({
+        domain: window.location.host,
+        uri: window.location.origin,
+        address: vault.walletAddress,
+        chainId: vault.chainId,
+        contract: vault.contractAddress,
+        version: v,
+      });
+      const pair = deriveKemKeyPairFromSignature(await vault.signMessage(message));
+      if (version === undefined) {
+        setSpecialistKemKeyPair(pair);
+        setKeySource('wallet');
+        setHeldKemVersion(v);
+      }
+      return pair;
+    },
+    [kemVersion, tr, vault]
+  );
 
   // ---------------------------------------------------------------------------
   // Patient: seal + grant
@@ -698,12 +773,39 @@ export function App(): React.JSX.Element {
         const blob = released.blobToken
           ? await downloadBlobViaGateway(gatewayUrl, released.ipfsCID, released.blobToken)
           : await fetchEncryptedBlobFromIpfs(released.ipfsCID, env.ipfsGatewayUrl);
-        const plaintext = await unsealAndDecryptDocument(
-          blob,
-          released.encryptedKeyEnvelope,
-          keyPair.secretKey,
-          meta.contentHash
-        );
+        // Passes sealed before a rotation were encrypted to an older key version: try it next
+        const openWith = (pair: { secretKey: Uint8Array }) =>
+          unsealAndDecryptDocument(blob, released.encryptedKeyEnvelope, pair.secretKey, meta.contentHash);
+        let plaintext: Uint8Array;
+        try {
+          plaintext = await openWith(keyPair);
+        } catch (firstErr) {
+          let opened: Uint8Array | null = null;
+          for (let v = Math.max(kemVersion, 1); v >= 1 && !opened; v--) {
+            if (keySource === 'wallet' && v === heldKemVersion) continue; // already tried
+            try {
+              opened = await openWith(await deriveWalletKemKey(v));
+              notify(
+                tr(
+                  `Opened with your previous key (version ${v}). The patient sealed this pass before your last rotation.`,
+                  `Abierto con tu clave anterior (versión ${v}). El paciente selló este pase antes de tu última rotación.`
+                ),
+                'warn'
+              );
+            } catch {
+              // not this version
+            }
+          }
+          if (!opened) {
+            throw new Error(
+              tr(
+                `Could not decrypt with key version ${kemVersion}${kemVersion > 1 ? ' or older' : ''}. If your wallet does not produce deterministic signatures, the derived key differs from the published one. (${errorText(firstErr)})`,
+                `No se pudo descifrar con la clave versión ${kemVersion}${kemVersion > 1 ? ' ni anteriores' : ''}. Si tu wallet no firma de forma determinista, la clave derivada difiere de la publicada. (${errorText(firstErr)})`
+              )
+            );
+          }
+          plaintext = opened;
+        }
         return {
           plaintext,
           verifiedHash: computeShake256(blob),
@@ -870,6 +972,79 @@ export function App(): React.JSX.Element {
     [bionicParts, chainMode, notify, tr, vault]
   );
 
+  // ---------------------------------------------------------------------------
+  // Audit L-1: on-chain parts of the connected bearer (pending acceptance / accepted)
+  // ---------------------------------------------------------------------------
+  const [pendingParts, setPendingParts] = useState<readonly OnChainPart[]>([]);
+  const { getBearerParts } = vault;
+  const refreshBearerParts = useCallback(async () => {
+    if (!chainMode || !vault.walletAddress) {
+      setPendingParts([]);
+      return;
+    }
+    try {
+      const { pending, accepted } = await getBearerParts(vault.walletAddress);
+      setPendingParts(pending);
+      // accepted parts join the catalogue (and the patient's part selector) as on-chain parts
+      setBionicParts((prev) => {
+        const known = new Set(prev.map((p) => p.partId.toLowerCase()));
+        const fresh = accepted
+          .filter((p) => !known.has(p.partId.toLowerCase()))
+          .map(onChainPartToCatalog);
+        const updated = prev.map((p) => {
+          const live = accepted.find((a) => a.partId.toLowerCase() === p.partId.toLowerCase());
+          return live ? onChainPartToCatalog(live) : p;
+        });
+        return [...fresh, ...updated];
+      });
+    } catch {
+      // transient read error: keep the current view
+    }
+  }, [chainMode, getBearerParts, vault.walletAddress]);
+
+  useEffect(() => {
+    void refreshBearerParts();
+  }, [refreshBearerParts]);
+
+  const handleAcceptPart = useCallback(
+    async (partId: `0x${string}`) => {
+      try {
+        const tx = await vault.acceptPartOnChain(partId);
+        notify(
+          tr(
+            `Part accepted: it is now in your on-chain inventory • Tx: ${tx.hash.slice(0, 14)}…`,
+            `Pieza aceptada: ya está en tu inventario on-chain • Tx: ${tx.hash.slice(0, 14)}…`
+          )
+        );
+      } catch (err) {
+        notify(tr(`Could not accept the part: ${errorText(err)}`, `No se pudo aceptar la pieza: ${errorText(err)}`), 'error');
+      } finally {
+        await refreshBearerParts();
+      }
+    },
+    [notify, refreshBearerParts, tr, vault]
+  );
+
+  const handleRejectPart = useCallback(
+    async (partId: `0x${string}`) => {
+      try {
+        const tx = await vault.rejectPartOnChain(partId);
+        notify(
+          tr(
+            `Part rejected and erased from the registry • Tx: ${tx.hash.slice(0, 14)}…`,
+            `Pieza rechazada y borrada del registro • Tx: ${tx.hash.slice(0, 14)}…`
+          ),
+          'warn'
+        );
+      } catch (err) {
+        notify(tr(`Could not reject the part: ${errorText(err)}`, `No se pudo rechazar la pieza: ${errorText(err)}`), 'error');
+      } finally {
+        await refreshBearerParts();
+      }
+    },
+    [notify, refreshBearerParts, tr, vault]
+  );
+
   const handleGrantTelemetryPassForPart = useCallback(
     (part: MockBionicPart) => {
       setActiveTab('patient-vault');
@@ -886,22 +1061,58 @@ export function App(): React.JSX.Element {
   // ---------------------------------------------------------------------------
   // Specialist key management
   // ---------------------------------------------------------------------------
+  /** Derives key `target` (unless already held) and registers it: the contract bumps the version. */
+  const publishKemVersion = useCallback(
+    async (target: number) => {
+      const pair =
+        keySource === 'wallet' && heldKemVersion === target
+          ? specialistKemKeyPair
+          : await deriveWalletKemKey(target);
+      const tx = await vault.publishKemPublicKeyOnChain(bytesToHex(pair.publicKey));
+      setSpecialistKemKeyPair(pair);
+      setKeySource('wallet');
+      setHeldKemVersion(target);
+      setKemVersion(target);
+      setIsKeyPublishedOnChain(true);
+      return tx;
+    },
+    [deriveWalletKemKey, heldKemVersion, keySource, specialistKemKeyPair, vault]
+  );
+
   const handleRegenerateKemKeyPair = useCallback(async () => {
     if (vault.isConnected) {
       try {
-        await deriveWalletKemKey();
+        if (keySource !== 'wallet') {
+          // First derivation in this session: the currently published version (or v1 if none)
+          await deriveWalletKemKey();
+          const v = Math.max(kemVersion, 1);
+          notify(
+            kemVersion > 0
+              ? tr(
+                  `ML-KEM-1024 key version ${v} (published on-chain) derived from your wallet, bound to ${window.location.host}.`,
+                  `Clave ML-KEM-1024 versión ${v} (publicada on-chain) derivada de tu wallet, ligada a ${window.location.host}.`
+                )
+              : tr(
+                  `ML-KEM-1024 key version 1 derived from your wallet, bound to ${window.location.host}. Register it on-chain.`,
+                  `Clave ML-KEM-1024 versión 1 derivada de tu wallet, ligada a ${window.location.host}. Regístrala on-chain.`
+                )
+          );
+          return;
+        }
+        // Already derived: ROTATE = derive the next version and register it on-chain (audit M-3)
+        if (!chainMode) throw new Error(tr('Rotation needs the chain configured.', 'Rotar requiere la cadena configurada.'));
+        const previous = kemVersion;
+        const target = kemVersion + 1;
+        const tx = await publishKemVersion(target);
         notify(
           tr(
-            'ML-KEM-1024 key derived from your wallet signature (recoverable with the same wallet).',
-            'Clave ML-KEM-1024 derivada de la firma de tu wallet (recuperable con la misma wallet).'
+            `Key rotated and registered: version ${target} • Tx: ${tx.hash.slice(0, 14)}… New passes use it; passes sealed to version ${previous || 1} or older still open.`,
+            `Clave rotada y registrada: versión ${target} • Tx: ${tx.hash.slice(0, 14)}… Los pases nuevos la usan; los sellados con la versión ${previous || 1} o anteriores se siguen abriendo.`
           )
         );
       } catch (err) {
         notify(
-          tr(
-            `Could not derive key: ${errorText(err)}`,
-            `No se pudo derivar la clave: ${errorText(err)}`
-          ),
+          tr(`Could not derive/rotate key: ${errorText(err)}`, `No se pudo derivar/rotar la clave: ${errorText(err)}`),
           'error'
         );
       }
@@ -909,6 +1120,7 @@ export function App(): React.JSX.Element {
     }
     setSpecialistKemKeyPair(generateKemKeyPair());
     setKeySource('ephemeral');
+    setHeldKemVersion(0);
     notify(
       tr(
         'New EPHEMERAL ML-KEM-1024 key generated (no wallet: lost on reload).',
@@ -916,7 +1128,7 @@ export function App(): React.JSX.Element {
       ),
       'warn'
     );
-  }, [deriveWalletKemKey, notify, tr, vault.isConnected]);
+  }, [chainMode, deriveWalletKemKey, keySource, kemVersion, notify, publishKemVersion, tr, vault.isConnected]);
 
   const handlePublishKemKeyOnChain = useCallback(async () => {
     if (!chainMode) {
@@ -929,27 +1141,32 @@ export function App(): React.JSX.Element {
       );
       return;
     }
-    try {
-      // Never publish an ephemeral key: envelopes sealed to it would be lost on reload
-      const pair = keySource === 'wallet' ? specialistKemKeyPair : await deriveWalletKemKey();
-      const tx = await vault.publishKemPublicKeyOnChain(bytesToHex(pair.publicKey));
-      setIsKeyPublishedOnChain(true);
+    if (isKeyPublishedOnChain) {
       notify(
         tr(
-          `ML-KEM-1024 public key registered on-chain • Tx: ${tx.hash.slice(0, 14)}…`,
-          `Clave pública ML-KEM-1024 registrada on-chain • Tx: ${tx.hash.slice(0, 14)}…`
+          `Your key version ${kemVersion} is already registered. Use Rotate to publish a new version.`,
+          `Tu clave versión ${kemVersion} ya está registrada. Usa Rotar para publicar una versión nueva.`
+        ),
+        'warn'
+      );
+      return;
+    }
+    try {
+      const target = kemVersion + 1;
+      const tx = await publishKemVersion(target);
+      notify(
+        tr(
+          `ML-KEM-1024 public key version ${target} registered on-chain • Tx: ${tx.hash.slice(0, 14)}…`,
+          `Clave pública ML-KEM-1024 versión ${target} registrada on-chain • Tx: ${tx.hash.slice(0, 14)}…`
         )
       );
     } catch (err) {
       notify(
-        tr(
-          `Could not publish key: ${errorText(err)}`,
-          `No se pudo publicar la clave: ${errorText(err)}`
-        ),
+        tr(`Could not publish key: ${errorText(err)}`, `No se pudo publicar la clave: ${errorText(err)}`),
         'error'
       );
     }
-  }, [chainMode, deriveWalletKemKey, keySource, notify, specialistKemKeyPair, tr, vault]);
+  }, [chainMode, isKeyPublishedOnChain, kemVersion, notify, publishKemVersion, tr]);
 
   // Passes granted TO this wallet (specialist inbox) are not the patient's to manage
   const patientPasses = useMemo(() => passes.filter((p) => !p.fromChainScan), [passes]);
@@ -1097,6 +1314,7 @@ export function App(): React.JSX.Element {
               enforced={vault.evmWindowEnforced}
               contract={vault.contractAddress}
               onRefresh={() => void vault.refreshEvmWindow()}
+              managedByWallet={vault.walletManagesEvmWindow}
             />
 
             <div ref={walletMenuRef} className="relative flex items-center">
@@ -1296,6 +1514,10 @@ export function App(): React.JSX.Element {
             onRevokePass={handleRevokePass}
             onEmergencyKillSwitch={() => void handleEmergencyKillSwitch()}
           />
+        )}
+
+        {activeTab === 'cyber-hbom' && chainMode && (
+          <PendingPartsPanel parts={pendingParts} onAccept={handleAcceptPart} onReject={handleRejectPart} />
         )}
 
         {activeTab === 'cyber-hbom' && (
