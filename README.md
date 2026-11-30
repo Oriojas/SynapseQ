@@ -7,7 +7,7 @@
 [![Category](https://img.shields.io/badge/Category-Post--Quantum%20dApp-FF3860?style=for-the-badge)](https://build.qorechain.io/en/prizes)
 [![Network](https://img.shields.io/badge/Network-QoreChain%20Diana%20(Chain%20ID%209800)-00D1B2?style=for-the-badge)](https://dashboard.qorechain.io/faucet)
 [![PQC](https://img.shields.io/badge/PQC-ML--KEM--1024%20%2B%20ML--DSA--87-FF3860?style=for-the-badge)](https://build.qorechain.io/en/kits)
-[![Foundry](https://img.shields.io/badge/Tests-36%20Foundry%20passing-F59E0B?style=for-the-badge)](./contracts/test/SynapseVaultRegistry.t.sol)
+[![Foundry](https://img.shields.io/badge/Tests-45%20Foundry%20%2B%207%20Gateway%20Suites-F59E0B?style=for-the-badge)](./contracts/test/SynapseVaultRegistry.t.sol)
 [![AI-Native](https://img.shields.io/badge/Special%20prize-AI--Native%20(AI__USAGE.md)-A855F7?style=for-the-badge)](./AI_USAGE.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](./LICENSE)
 
@@ -167,12 +167,12 @@ These are separate from the QCAI audit and do not replace it. Both reports are w
 | Round | Report | Result |
 | :--- | :--- | :--- |
 | 1 — Red-team of contract v1 | [`docs/informe-revision-key-release-gateway.md`](./docs/informe-revision-key-release-gateway.md) | 11 of 11 attacks succeeded against v1. After the redesign to v2, 13 of 13 checks pass. |
-| 2 — Full-repository audit, 52 agents (2026-11-26) | [`docs/AUDITORIA-SEGURIDAD.md`](./docs/AUDITORIA-SEGURIDAD.md) | **10 confirmed findings (1 high, 5 medium, 4 low), open at the date of the report.** 4 need validation, 2 rejected. No critical findings. |
+| 2 — Full-repository audit, 52 agents (2026-11-26) | [`docs/AUDITORIA-SEGURIDAD.md`](./docs/AUDITORIA-SEGURIDAD.md) | **10 confirmed findings (1 high, 5 medium, 4 low): 9 of 10 remediated in PR #14** (`H-1`, `M-1`..`M-5`, `L-1`..`L-3`, plus pagination for specialist/patient/bearer lists) with regression tests and v3 contract deployed on Diana (`0x0bB566dFE3225697dB2258c018D2963F6F224e70`). Only `L-4` (local Makefile helper) remains open. |
 
 ### Known limitations
 
-- **The 10 findings of round 2 are open.** Almost all are in the off-chain Key-Release Gateway. The high-severity one (H-1): an `ipfsCID` is not bound to the wallet that uploaded the blob, so one patient can delete or unpin another patient's encrypted blob. The on-chain access-control model held up in that audit.
-- **The specialist's ML-KEM-1024 key is derived from a wallet signature** over a fixed message (finding M-3). It cannot be rotated, and its secrecy therefore depends on the wallet's classical key.
+- **Round 2 remediation status (9/10 fixed, 1 low open).** Findings `H-1` (CID ownership binding), `M-1` (client/proxy-aware nonce rate-limiting), `M-2` (global pin quota and orphan cleanup), `M-3` (SIWE EIP-4361 domain-bound, versioned ML-KEM key derivation with rotation via `kemKeyVersion`), `M-4` (Pinata memory cache removal), `M-5` (atomic `0600` envelope persistence), `L-1` (two-step bearer consent via `acceptPart`/`rejectPart`), `L-2` (blob path containment), `L-3` (deferred unpin retry) and bounded pagination (`MAX_PAGE_SIZE = 100`) are all fixed and covered by regression tests (`45` Foundry tests + `7` Gateway suites). Only `L-4` (local Anvil Makefile helper) remains open; see [`docs/AUDITORIA-SEGURIDAD.md` §8](./docs/AUDITORIA-SEGURIDAD.md).
+- **The specialist's ML-KEM-1024 key is derived from a SIWE (EIP-4361) wallet signature** bound to the dApp domain, account, Chain ID 9800, contract address and on-chain `kemKeyVersion`. It can be rotated on-chain while retaining access to older passes, though its secrecy still depends on the wallet's classical key.
 - **Gateway authentication uses the wallet's classical signature.** The gateway is a custody and availability layer; the envelope it releases is still sealed with ML-KEM-1024.
 - **Testnet only.** Nothing here is deployed on mainnet, and it is not a medical device or a certified health-data system.
 - **`x/rdk` data availability is roadmap.** `sdk/src/rdkDa.ts` and the storage router are integrated and tested locally; high-frequency telemetry on a sovereign rollup is not deployed.

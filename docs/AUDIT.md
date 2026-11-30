@@ -10,7 +10,7 @@ This document maps every finding of the QCAI Phase 1 audit to what the team did 
 | :--- | :--- |
 | Contract audited | [`contracts/src/SynapseVaultRegistry.sol`](../contracts/src/SynapseVaultRegistry.sol) |
 | Compiler | Solidity 0.8.24, EVM `paris` ([`contracts/foundry.toml`](../contracts/foundry.toml)) |
-| Deployed address (Diana Testnet, Chain ID 9800) | `0x0f6c2bbbb4137e7809669C05b075616556A2c2d6` |
+| Deployed address (Diana Testnet, Chain ID 9800) | `0x0bB566dFE3225697dB2258c018D2963F6F224e70` (v3, audit remediation) · `0x0f6c2bbbb4137e7809669C05b075616556A2c2d6` (v2) |
 | Out of scope | `contracts/src/dev/MockQorePqc.sol` (local Anvil mock, never deployed to Diana) |
 
 ## 2. Reports
@@ -58,4 +58,4 @@ Two internal audits were run with AI agents during development. They are separat
 | Audit | Report | Result |
 | :--- | :--- | :--- |
 | Round 1 — red-team of contract v1 | [`informe-revision-key-release-gateway.md`](./informe-revision-key-release-gateway.md) | 11 of 11 attacks succeeded against v1; 13 of 13 checks pass after the redesign to v2 |
-| Round 2 — full repository, 52 agents (2026-11-26) | [`AUDITORIA-SEGURIDAD.md`](./AUDITORIA-SEGURIDAD.md) | 10 confirmed findings (1 high, 5 medium, 4 low), open at the date of the report |
+| Round 2 — full repository, 52 agents (2026-11-26) | [`AUDITORIA-SEGURIDAD.md`](./AUDITORIA-SEGURIDAD.md) | 10 confirmed findings (1 high, 5 medium, 4 low): 9 of 10 remediated in PR #14 + pagination (45 Foundry tests, 7 Gateway suites; contract v3 deployed at `0x0bB566dFE3225697dB2258c018D2963F6F224e70`) |

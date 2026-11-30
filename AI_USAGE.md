@@ -6,7 +6,7 @@
 [![Special prize](https://img.shields.io/badge/Special%20prize-Best%20AI--Native%20Build-A855F7?style=for-the-badge)](https://build.qorechain.io/en/prizes)
 [![Orchestration](https://img.shields.io/badge/Orchestration-Multi--Agent%20%2B%20MCP-00D1B2?style=for-the-badge)](./README.md)
 [![Red-team round 1](https://img.shields.io/badge/AI%20Red--Team%20Round%201-13%2F13%20Mitigated-A8F0C6?style=for-the-badge)](./docs/informe-revision-key-release-gateway.md)
-[![Audit round 2](https://img.shields.io/badge/Audit%20Round%202-10%20findings%20open-FACC15?style=for-the-badge)](./docs/AUDITORIA-SEGURIDAD.md)
+[![Audit round 2](https://img.shields.io/badge/Audit%20Round%202-9%2F10%20Remediated%20(PR%20%2314)-A8F0C6?style=for-the-badge)](./docs/AUDITORIA-SEGURIDAD.md)
 [![Design](https://img.shields.io/badge/UI%2FUX-Stitch%20MCP%20%2B%20GLSL-F4729B?style=for-the-badge)](./.stitch/designs/)
 
 > SynapseQ did not use AI as autocomplete. AI agents designed, wrote, attacked and audited the system; humans set the direction, reviewed every change and made every commit; and nothing an agent claimed was accepted until a test, an on-chain receipt or a second agent trying to refute it backed it up.
@@ -37,7 +37,7 @@ We worked AI-native with **deterministic verification (tests, fuzzing and on-cha
 1. **Multi-agent orchestration by domain (9 specialised sub-agents).** The system was split between agents with isolated roles (smart contracts engineer, PQC SDK and DevOps engineer, frontend architect, HUD UI engineers), coordinated by a main agent.
 2. **Generative UI/UX connected to code through MCP (`StitchMCP`).** We generated and evaluated 3 complete interface architectures before converging on the Map-First Tactical HUD and the landing page with GLSL shaders.
 3. **Adversarial audit, AI red team against AI blue team.** An independent auditor agent wrote an exploit script (`poc.mts`) with **11 attack vectors** against our first version. It found leaks in calldata, readable `private` slots through `eth_getStorageAt`, and a 6.86M gas cost. The team and the engineering agents redesigned the architecture into **contract v2 (commitments only) plus the Zero-Trust Key-Release Gateway**, mitigating **13 of 13 checks of that first round**, verified by 36 Foundry tests and 4 integration suites.
-4. **A second independent audit, published as it came out.** On the already-corrected v2 architecture we ran a full audit with 52 agents ([`docs/AUDITORIA-SEGURIDAD.md`](./docs/AUDITORIA-SEGURIDAD.md), 2026-11-26). It confirmed **10 new findings (1 high, 5 medium, 4 low) that are open at the date of the report**, almost all in the off-chain gateway. We document them as they are: an AI audit that only returns good news is not an audit.
+4. **A second independent audit, published and remediated.** On the v2 architecture we ran a full audit with 52 agents ([`docs/AUDITORIA-SEGURIDAD.md`](./docs/AUDITORIA-SEGURIDAD.md), 2026-11-26). It confirmed **10 new findings (1 high, 5 medium, 4 low)**, almost all in the off-chain gateway. In PR #14 (`fix/security-audit-remediation`), **9 of the 10 confirmed findings (`H-1`, `M-1`..`M-5`, `L-1`..`L-3`) plus bounded pagination were remediated**, locked behind 9 new Foundry tests (45 total) and 3 new Gateway regression suites (7 total), and redeployed to QoreChain Diana Testnet as contract v3 (`0x0bB566dFE3225697dB2258c018D2963F6F224e70`).
 
 ---
 
@@ -48,7 +48,7 @@ The jury scores by hand and checks the team's claims against the repository and 
 | Claim | How to check it |
 | :--- | :--- |
 | AI audited v1 and forced the redesign to v2 | [`docs/informe-revision-key-release-gateway.md`](./docs/informe-revision-key-release-gateway.md): 11 of 11 vulnerable before, 13 of 13 checks fixed after |
-| A second audit found 10 problems that are still open | [`docs/AUDITORIA-SEGURIDAD.md`](./docs/AUDITORIA-SEGURIDAD.md), table in section 2 |
+| A second 52-agent audit found 10 problems and drove the v3 remediation | [`docs/AUDITORIA-SEGURIDAD.md`](./docs/AUDITORIA-SEGURIDAD.md) sections 2 and 8 (9/10 remediated in PR #14, v3 deployed at `0x0bB566dFE3225697dB2258c018D2963F6F224e70`) |
 | Generated code is validated by tests, not by the agent's word | `make test`: 45 Foundry tests passing, 7 gateway suites, 5-vector Q-Day simulation |
 | `pqcVerify` verification is real, not simulated | Contract `0x0f6c2bbbb4137e7809669C05b075616556A2c2d6` and transaction `0x427672fad7e92681e4debf88386946d598d1c96dc0c8a47f3d520bf7e0a1097f` on Diana (Chain ID 9800) |
 | No agent committed on its own | `git log`: the author of every commit is a team member. Six commits carry Claude's `Co-Authored-By` line, which records AI assistance on that change |
@@ -81,7 +81,7 @@ flowchart TB
 
     subgraph VERIFY["Deterministic verification gate (tests, CBOM and on-chain receipts)"]
         FOUNDRY["45 Foundry tests + MockQorePqc + fuzzing"]
-        GW_TEST["4 Key-Release Gateway suites + 5 Q-Day defence vectors"]
+        GW_TEST["7 Key-Release Gateway suites + 5 Q-Day defence vectors"]
         CBOM["CycloneDX CBOM 1.6 check (make cbom)"]
         DIANA["Real verification on QoreChain Diana Testnet (Chain ID 9800)"]
     end
@@ -100,7 +100,7 @@ flowchart TB
 | Tool / model | Role in SynapseQ | Measurable result in the repository |
 | :--- | :--- | :--- |
 | **Google Antigravity (agentic IDE) + sub-agents** | Orchestration of 9 parallel sub-agents with terminal access, the Foundry toolchain (`forge`, `anvil`, `cast`) and cross-validation. | Modular development of 4 packages (`contracts/`, `sdk/`, `gateway/`, `frontend/`) with lint and type-check passing in CI. |
-| **Claude Opus 4.6 / Sonnet 4.5 (coding and red-team agents)** | Adversarial security audit, integration with QoreChain's native precompiles (`0x…0a01` and `0x…0a02`), scoped EVM window, and the Key-Release Gateway architecture. | HBOM registration gas reduced from **6,860,918 to about 442,000** locally (571,648 gas on Diana with the real `pqcVerify`), and **13 of 13 checks of red-team round 1** mitigated (the second audit left 10 findings open, see Case 4). |
+| **Claude Opus 4.6 / Sonnet 4.5 (coding and red-team agents)** | Adversarial security audit, integration with QoreChain's native precompiles (`0x…0a01` and `0x…0a02`), scoped EVM window, and the Key-Release Gateway architecture. | HBOM registration gas reduced from **6,860,918 to about 442,000** locally (571,648 gas on Diana with the real `pqcVerify`), **13 of 13 checks of red-team round 1** mitigated, and **9 of 10 findings of audit round 2** remediated in PR #14 (see Case 4). |
 | **Stitch MCP (`StitchMCP` server)** | Visual generation of design systems and exploration of 3 architectures (*Floating Bio-Dock*, *Map-First Tactical HUD*, *Zen Clinical Bento*). | Designs and HTML/CSS exported to [`.stitch/designs/`](./.stitch/designs/); alternative 2 was implemented. |
 | **GLSL shader and 3D choreography assistance** | Co-design of the vertex and fragment shaders for the 3D tunnel and of the GSAP + Lenis transitions. | [`SynapticTunnel.tsx`](./frontend/src/landing/gl/SynapticTunnel.tsx) and [`BlueprintIris.tsx`](./frontend/src/landing/blueprint/BlueprintIris.tsx). |
 | **`security-audit` skill (multi-agent audit)** | Second audit of the whole repository with 52 agents in a sandbox without network: reconnaissance, hunters, coverage critics and independent verifiers for each candidate. | [`docs/AUDITORIA-SEGURIDAD.md`](./docs/AUDITORIA-SEGURIDAD.md): 10 confirmed findings, 4 needing validation, 2 rejected. |
@@ -178,7 +178,7 @@ Passing the first red-team round does not show that the system is secure, only t
 | Medium | 5 | Anti-abuse quotas keyed on identities the attacker controls; non-atomic persistence of `envelopes.json`; ML-KEM key derived from a signature without context |
 | Low | 4 | Path traversal in crypto-shredding; implants attributed to a bearer without consent |
 
-- **Status.** At the date of the report **the 10 confirmed findings are open**. The report proposes a remediation order (its section 7). This section will be updated with the commit and regression test of each fix once verified; until then we do not claim they are resolved.
+- **Remediation status (PR #14 — 9 of 10 confirmed findings fixed + pagination).** Following the remediation order in section 7 of the report, we fixed `H-1` + `L-2` (CID ownership binding and blob path containment), `M-1` (client/proxy-aware nonce rate-limiting via `TRUST_PROXY_HOPS`), `M-2` (global pin quota and 30-min orphan cleanup), `M-3` (SIWE EIP-4361 domain-bound, versioned ML-KEM key derivation with on-chain `kemKeyVersion` rotation), `M-4` (Pinata memory cache removal), `M-5` (atomic `0600` envelope persistence), `L-1` (two-step bearer consent via `acceptPart`/`rejectPart`), `L-3` (deferred unpin retry) and bounded pagination (`MAX_PAGE_SIZE = 100`), redeploying contract v3 to Diana Testnet at `0x0bB566dFE3225697dB2258c018D2963F6F224e70` (see [`docs/AUDITORIA-SEGURIDAD.md` §8](./docs/AUDITORIA-SEGURIDAD.md)). Only `L-4` (local Anvil Makefile helper) remains open.
 
 ---
 
@@ -217,13 +217,13 @@ The team's practical conclusion: the agent that writes the code must not be the 
 - **Live demo (Landing + dApp on Railway):** https://frontend-production-e37aa7c2.up.railway.app/ (dApp: https://frontend-production-e37aa7c2.up.railway.app/app.html)
 - **Demo video (YouTube, 3 min):** https://youtu.be/39m5lv153FM?si=zkCg27hJidi3Deck
 - **Red-team audit, round 1 (13/13 mitigated):** [`docs/informe-revision-key-release-gateway.md`](./docs/informe-revision-key-release-gateway.md) (Spanish)
-- **Security audit, round 2 (10 confirmed findings, open):** [`docs/AUDITORIA-SEGURIDAD.md`](./docs/AUDITORIA-SEGURIDAD.md) (Spanish)
+- **Security audit, round 2 (9/10 findings remediated in PR #14, 1 low open):** [`docs/AUDITORIA-SEGURIDAD.md`](./docs/AUDITORIA-SEGURIDAD.md) (Spanish)
 - **QCAI two-phase audit (category requirement, pending):** [`docs/AUDIT.md`](./docs/AUDIT.md)
 - **Designs generated with Stitch MCP:** [`.stitch/designs/`](./.stitch/designs/)
 - **Simulator of 5 quantum attack vectors:** [`sdk/src/quantumDefenseSim.ts`](./sdk/src/quantumDefenseSim.ts) (`make test-quantum`)
 - **CycloneDX CBOM 1.6:** [`cbom-report.json`](./cbom-report.json) (`make cbom`)
 - **45 Foundry tests (PQC precompiles, bearer consent, key version, pagination and fuzzing):** [`contracts/test/SynapseVaultRegistry.t.sol`](./contracts/test/SynapseVaultRegistry.t.sol) (`make test-contracts`)
-- **4 Key-Release Gateway and EVM-window suites:** [`gateway/src/test.ts`](./gateway/src/test.ts) (`make test-gateway`)
+- **7 Key-Release Gateway, EVM-window and audit-regression suites:** [`gateway/src/test.ts`](./gateway/src/test.ts) (`make test-gateway`)
 - **Rules for coding agents:** [`CLAUDE.md`](./CLAUDE.md)
 
 ```bash
