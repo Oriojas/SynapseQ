@@ -1,6 +1,8 @@
 # `AI_USAGE.md` — How AI Was Used to Build SynapseQ
 
 [![Built on QoreChain](https://build.qorechain.io/badge/synapseq.svg)](https://build.qorechain.io/p/synapseq)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-Railway%20(Landing%20%2B%20dApp)-5EEAD4?style=for-the-badge)](https://frontend-production-e37aa7c2.up.railway.app/)
+[![Demo Video](https://img.shields.io/badge/Demo%20Video-YouTube%20(3%20min)-FF0000?style=for-the-badge&logo=youtube&logoColor=white)](https://youtu.be/39m5lv153FM?si=zkCg27hJidi3Deck)
 [![Special prize](https://img.shields.io/badge/Special%20prize-Best%20AI--Native%20Build-A855F7?style=for-the-badge)](https://build.qorechain.io/en/prizes)
 [![Orchestration](https://img.shields.io/badge/Orchestration-Multi--Agent%20%2B%20MCP-00D1B2?style=for-the-badge)](./README.md)
 [![Red-team round 1](https://img.shields.io/badge/AI%20Red--Team%20Round%201-13%2F13%20Mitigated-A8F0C6?style=for-the-badge)](./docs/informe-revision-key-release-gateway.md)
@@ -212,6 +214,8 @@ The team's practical conclusion: the agent that writes the code must not be the 
 
 ## 8. Evidence index
 
+- **Live demo (Landing + dApp on Railway):** https://frontend-production-e37aa7c2.up.railway.app/ (dApp: https://frontend-production-e37aa7c2.up.railway.app/app.html)
+- **Demo video (YouTube, 3 min):** https://youtu.be/39m5lv153FM?si=zkCg27hJidi3Deck
 - **Red-team audit, round 1 (13/13 mitigated):** [`docs/informe-revision-key-release-gateway.md`](./docs/informe-revision-key-release-gateway.md) (Spanish)
 - **Security audit, round 2 (10 confirmed findings, open):** [`docs/AUDITORIA-SEGURIDAD.md`](./docs/AUDITORIA-SEGURIDAD.md) (Spanish)
 - **QCAI two-phase audit (category requirement, pending):** [`docs/AUDIT.md`](./docs/AUDIT.md)
