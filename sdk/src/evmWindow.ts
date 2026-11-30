@@ -25,7 +25,7 @@ export interface EvmWindowStatus {
   readonly allowedTargets: readonly string[];
 }
 
-export type EvmWindowRejection = "no-window" | "exhausted" | "invalid" | "no-pqc-key";
+export type EvmWindowRejection = "no-window" | "exhausted" | "invalid" | "no-pqc-key" | "out-of-scope";
 
 const big = (v: unknown): bigint => {
   if (typeof v === "bigint") return v;
@@ -55,7 +55,7 @@ export function parseEvmWindow(body: unknown): EvmWindowStatus {
 }
 
 /** Why the current window cannot be used to call `target`, or null if it can. */
-export function windowBlocksTarget(win: EvmWindowStatus, target: string): EvmWindowRejection | "out-of-scope" | null {
+export function windowBlocksTarget(win: EvmWindowStatus, target: string): EvmWindowRejection | null {
   if (!win.found) return "no-window";
   if (!win.live || win.remainingTxs <= 0n) return "exhausted";
   if (win.nativeOnly) return "out-of-scope";
@@ -68,6 +68,9 @@ export function windowBlocksTarget(win: EvmWindowStatus, target: string): EvmWin
 /** Same text-first, code-fallback rules as @qorechain/sdk's classifyEvmWindowRejection. */
 const REJECTION_TEXTS: readonly (readonly [RegExp, EvmWindowRejection])[] = [
   [/has no registered post-quantum key/i, "no-pqc-key"],
+  // Diana (verified): a bounded window refusing a target says "does not list 0x… as an allowed
+  // recipient" AND "window exhausted" in the same text; the target reason must win.
+  [/does not list \S+ as an allowed (recipient|target)|not an allowed (recipient|target)/i, "out-of-scope"],
   [/does not admit this transaction/i, "exhausted"],
   [/EVM authorisation window exhausted/i, "exhausted"],
   [/no open EVM authorisation window/i, "no-window"],
@@ -98,7 +101,7 @@ export function classifyEvmWindowRejection(x: unknown): EvmWindowRejection | und
 }
 
 /** User-facing remedy (Spanish UI). */
-export function describeEvmWindowProblem(kind: EvmWindowRejection | "out-of-scope", contract?: string): string {
+export function describeEvmWindowProblem(kind: EvmWindowRejection, contract?: string): string {
   const scope = contract ? ` restringida al contrato ${contract}` : "";
   switch (kind) {
     case "no-pqc-key":

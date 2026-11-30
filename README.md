@@ -399,9 +399,12 @@ QoreChain solo admite transacciones EVM de cuentas con clave ML-DSA-87 registrad
 | Recurso | Valor Verificado On-Chain |
 | :--- | :--- |
 | **Red / RPC** | QoreChain Diana Testnet (`Chain ID 9800`) · `https://evm-testnet.qore.host` |
-| **Contrato `SynapseVaultRegistry`** | `0x0f6c2bbbb4137e7809669C05b075616556A2c2d6` |
-| **Tx de verificación HBOM `pqcVerify` (`ML-DSA-87`, 4,627 B)** | `0x427672fad7e92681e4debf88386946d598d1c96dc0c8a47f3d520bf7e0a1097f` (`571,648` gas) |
-| **Pieza HBOM registrada (`DIANA-BCI-001`)** | `0x9dbc0f0a3521487e0665848ff4bacf1934888f10f479869d6f617858fbb58c8c` |
+| **Contrato `SynapseVaultRegistry` (v3: remediación de auditoría)** | `0x0bB566dFE3225697dB2258c018D2963F6F224e70` |
+| **Tx de despliegue** | `0x00449b6bf9764126bd5d4e413449fc3601617441326f95df04bdb34f838ac603` (`2,661,372` gas, bloque `10857315`) |
+| **Pase efímero (solo hashes on-chain)** | `grantTimedAccess` `0xc92a4fb30a413147f70affeece026b041ebb3657d4522517cfaa7b0557aefcf2` (`211,810` gas) |
+| **Kill-Switch** | `emergencyRevokeAll` `0xcf44d6d59eb66eda745d1f6528c7c5eb9707f06f968bf509b35c30418a9bdb4b` (`45,972` gas); el gateway niega luego la entrega (403) |
+| **Ventana EVM acotada al contrato** (cuenta `0xBc8f…2335`) | Llamada al contrato **admitida**: `0xb7c935fbc63353ec313f3c8311821340d3e3eaf848bd1a48a604bf011c3f5caa` (`28,872` gas). Transferencia a `0x…dEaD` **rechazada por el nodo** sin costo: *"the window does not list 0x…dEaD as an allowed recipient"* |
+| Contrato anterior (v2) | `0x0f6c2bbbb4137e7809669C05b075616556A2c2d6` · HBOM `pqcVerify` `0x427672fad7e92681e4debf88386946d598d1c96dc0c8a47f3d520bf7e0a1097f` (`571,648` gas) · pieza `0x9dbc0f0a3521487e0665848ff4bacf1934888f10f479869d6f617858fbb58c8c` |
 
 ---
 

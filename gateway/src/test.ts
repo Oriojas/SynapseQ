@@ -313,6 +313,11 @@ async function testEvmWindow(): Promise<void> {
   assert.equal(classifyEvmWindowRejection({ message: "EVM authorisation window exhausted" }), "exhausted");
   assert.equal(classifyEvmWindowRejection({ codespace: "pqc", code: 28 }), "invalid");
   assert.equal(classifyEvmWindowRejection(new Error("execution reverted")), undefined);
+  // Real Diana refusal text (bounded window, foreign recipient): must be "out-of-scope", not "exhausted"
+  assert.equal(
+    classifyEvmWindowRejection(new Error("failed to broadcast transaction: the EVM authorisation window for qor1hj8k does not admit this transaction: the window does not list 0x000000000000000000000000000000000000dEaD as an allowed recipient: EVM authorisation window exhausted: EVM authorisation window exhausted")),
+    "out-of-scope"
+  );
 
   // 0x and qor1 are the same 20 bytes
   assert.equal(toQorAddress("0x70997970C51812dc3A010C7d01b50e0d17dc79C8"), "qor1wzvhjux9rqfdcwspp37srdgwp5tac7wglagw2y");
