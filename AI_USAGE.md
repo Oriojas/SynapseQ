@@ -218,7 +218,7 @@ The team's practical conclusion: the agent that writes the code must not be the 
 - **Demo video (YouTube, 3 min):** https://youtu.be/39m5lv153FM?si=zkCg27hJidi3Deck
 - **Red-team audit, round 1 (13/13 mitigated):** [`docs/informe-revision-key-release-gateway.md`](./docs/informe-revision-key-release-gateway.md) (Spanish)
 - **Security audit, round 2 (9/10 findings remediated in PR #14, 1 low open):** [`docs/AUDITORIA-SEGURIDAD.md`](./docs/AUDITORIA-SEGURIDAD.md) (Spanish)
-- **QCAI two-phase audit (Phase 1 complete, Phase 2 pending):** [`docs/AUDIT.md`](./docs/AUDIT.md) ([`2026-11-30-qcai-phase-1.pdf`](./docs/audit/2026-11-30-qcai-phase-1.pdf))
+- **QCAI two-phase audit (Phase 1 & Phase 2 complete, 82/100):** [`docs/AUDIT.md`](./docs/AUDIT.md) ([`2026-11-30-qcai-phase-1.pdf`](./docs/audit/2026-11-30-qcai-phase-1.pdf) · [`2026-11-30-qcai-phase-2.pdf`](./docs/audit/2026-11-30-qcai-phase-2.pdf))
 - **Designs generated with Stitch MCP:** [`.stitch/designs/`](./.stitch/designs/)
 - **Simulator of 5 quantum attack vectors:** [`sdk/src/quantumDefenseSim.ts`](./sdk/src/quantumDefenseSim.ts) (`make test-quantum`)
 - **CycloneDX CBOM 1.6:** [`cbom-report.json`](./cbom-report.json) (`make cbom`)

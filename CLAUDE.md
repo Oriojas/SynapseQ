@@ -61,6 +61,6 @@ Before calling a change done, run `make test` (the same checks as `.github/workf
 
 ## Open items
 
-- `docs/AUDIT.md` is a skeleton: the QCAI two-phase audit (a category requirement) is pending.
-- `docs/AUDITORIA-SEGURIDAD.md` lists confirmed findings (1 high, 5 medium, 4 low), almost all in `gateway/src`; section 8 tracks the remediation (all fixed except L-4). Read it before touching envelope custody, quotas or crypto-shredding.
-- The README still has a pending entry for the video. After deploying a new contract, update `SYNAPSE_VAULT_ADDRESS` / `VITE_SYNAPSE_VAULT_ADDRESS` on Railway.
+- QCAI two-phase audit is complete ([`docs/AUDIT.md`](./docs/AUDIT.md), with both dated PDFs in [`docs/audit/`](./docs/audit/) and 47 passing Foundry tests).
+- `docs/AUDITORIA-SEGURIDAD.md` lists confirmed findings (1 high, 5 medium, 4 low), almost all in `gateway/src`; section 8 tracks the remediation (all fixed in PR #14 except L-4, local Makefile hardening). Read it before touching envelope custody, quotas or crypto-shredding.
+- The live Railway demo and YouTube video are linked in `README.md`. After deploying a new contract, update `SYNAPSE_VAULT_ADDRESS` / `VITE_SYNAPSE_VAULT_ADDRESS` on Railway.

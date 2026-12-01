@@ -1,7 +1,6 @@
 # QCAI Audit — Two Phases
 
-> **Status: Phase 1 completed (`2026-11-30`, score `82/100`); Phase 2 PDF pending.**
-> All 5 Phase 1 findings have been analyzed below (all 4 actionable items are false positives backed by Solidity `^0.8.24` semantics, namespaced IDs, bounded pagination, and explicit Foundry regression tests in [`SynapseVaultRegistry.t.sol`](../contracts/test/SynapseVaultRegistry.t.sol)). Once you run QCAI a second time using the same `Ethereum (EVM/Solidity)` setting, save the resulting PDF as `docs/audit/2026-11-30-qcai-phase-2.pdf` and fill in the Phase 2 row below.
+> **Status: COMPLETE (Phase 1 & Phase 2, 2026-11-30).** Both QCAI runs used the same `Ethereum (EVM/Solidity)` setting over `SynapseVaultRegistry.sol` (deployed v3 at `0x0bB566dFE3225697dB2258c018D2963F6F224e70`). All 5 findings are mapped below as documented false positives / informational with **47 passing Foundry tests** (including 2 dedicated QCAI regression tests added in commit `3cc11a6`).
 
 This document maps every finding of the QCAI Phase 1 audit to what the team did about it, as the Post-Quantum dApp category requires. The Phase 2 report is the second QCAI run after those findings were handled. Zero findings is not required; an explanation for each one is.
 
@@ -28,8 +27,8 @@ Per the official QoreChain FAQ, the `Ethereum (EVM/Solidity)` QCAI profile curre
 
 | Phase | Date | Commit audited | Report (PDF) | QCAI score |
 | :--- | :--- | :--- | :--- | :--- |
-| Phase 1 | `2026-11-30` | `518606c` | [`audit/2026-11-30-qcai-phase-1.pdf`](./audit/2026-11-30-qcai-phase-1.pdf) | `82/100` (`Risk Level: MEDIUM`, 5 findings: 1 High, 2 Medium, 1 Low, 1 Info) |
-| Phase 2 | `TODO YYYY-MM-DD` | `TODO <commit>` | [`audit/2026-11-30-qcai-phase-2.pdf`](./audit/) *(pending second QCAI run)* | `TODO` |
+| Phase 1 | `2026-11-30 (19:58:22)` | `518606c` | [`audit/2026-11-30-qcai-phase-1.pdf`](./audit/2026-11-30-qcai-phase-1.pdf) | `82/100` (`Risk Level: MEDIUM`, 5 findings: 1 High, 2 Medium, 1 Low, 1 Info) |
+| Phase 2 | `2026-11-30 (20:45:30)` | `3cc11a6` | [`audit/2026-11-30-qcai-phase-2.pdf`](./audit/2026-11-30-qcai-phase-2.pdf) | `82/100` (`Risk Level: MEDIUM`, 5 findings: same 4 documented false positives + 1 info, `0` new findings) |
 
 ## 3. Phase 1 findings and what was done
 
@@ -37,11 +36,11 @@ Resolution is one of: **Fixed**, **Regression test added**, **False positive** (
 
 | ID | Severity | Finding | Location | Resolution | Commit | Regression test | Phase 2 result |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `Q1-01` | HIGH | Missing Access Control on Emergency Revoke Function | Reported `:474`; `emergencyRevokeAll()` at [`SynapseVaultRegistry.sol:415-420`](../contracts/src/SynapseVaultRegistry.sol#L415-L420) | **False positive + Regression test added** | Pending user commit | `test_EmergencyRevokeAllIsIsolatedPerPatient` (+ `test_EmergencyKillSwitchRevokesAllActivePasses`) | Pending Phase 2 run |
-| `Q1-02` | MEDIUM | Potential Overflow in Access Extension | Reported `:230`; `extendAccess()` at [`SynapseVaultRegistry.sol:378-395`](../contracts/src/SynapseVaultRegistry.sol#L378-L395) | **False positive + Regression test added** | Pending user commit | `test_ExtendAccessRejectsOverflowAndExceedingMaxDuration` | Pending Phase 2 run |
-| `Q1-03` | MEDIUM | Front-Running Vulnerability in Part Registration | Reported `:520`; `registerBionicPart()` at [`SynapseVaultRegistry.sol:506-554`](../contracts/src/SynapseVaultRegistry.sol#L506-L554) | **False positive + Regression test verified** | `5a88946` | `test_PartIdCannotBeSquatted`, `test_RegisteredPartStaysPendingUntilAccepted`, `test_OnlyBearerCanAcceptOrReject` | Pending Phase 2 run |
-| `Q1-04` | LOW | Unbounded Loop in Page Function | Reported `:302`; `_page()` at [`:481-495`](../contracts/src/SynapseVaultRegistry.sol#L481-L495) & `getFirmwareHistoryPage()` at [`:758-774`](../contracts/src/SynapseVaultRegistry.sol#L758-L774) | **False positive + Regression test verified** | `5a88946` | `test_PageSizeIsCapped`, `test_GrantPagination`, `test_FirmwareHistoryPagination` | Pending Phase 2 run |
-| `Q1-05` | INFO | No ERC Compliance Required | [`SynapseVaultRegistry.sol`](../contracts/src/SynapseVaultRegistry.sol) | **Accepted (informational)** | — | N/A | Pending Phase 2 run |
+| `Q1-01` | HIGH | Missing Access Control on Emergency Revoke Function | Reported `:474`; `emergencyRevokeAll()` at [`SynapseVaultRegistry.sol:415-420`](../contracts/src/SynapseVaultRegistry.sol#L415-L420) | **False positive + Regression test added** | `3cc11a6` | `test_EmergencyRevokeAllIsIsolatedPerPatient` (+ `test_EmergencyKillSwitchRevokesAllActivePasses`) | Still reported at `:458` (false positive — bytecode preserved for Diana v3 parity; regression test passes) |
+| `Q1-02` | MEDIUM | Potential Overflow in Access Extension | Reported `:230`; `extendAccess()` at [`SynapseVaultRegistry.sol:378-395`](../contracts/src/SynapseVaultRegistry.sol#L378-L395) | **False positive + Regression test added** | `3cc11a6` | `test_ExtendAccessRejectsOverflowAndExceedingMaxDuration` | Still reported at `:310` (false positive — Solidity `0.8.24` checked math; regression test passes) |
+| `Q1-03` | MEDIUM | Front-Running Vulnerability in Part Registration | Reported `:520`; `registerBionicPart()` at [`SynapseVaultRegistry.sol:506-554`](../contracts/src/SynapseVaultRegistry.sol#L506-L554) | **False positive + Regression test verified** | `5a88946` | `test_PartIdCannotBeSquatted`, `test_RegisteredPartStaysPendingUntilAccepted`, `test_OnlyBearerCanAcceptOrReject` | Still reported at `:515` (false positive — `msg.sender` namespaced + `ML-DSA-87` + `acceptPart`; tests pass) |
+| `Q1-04` | LOW | Unbounded Loop in Page Function | Reported `:302`; `_page()` at [`:481-495`](../contracts/src/SynapseVaultRegistry.sol#L481-L495) & `getFirmwareHistoryPage()` at [`:758-774`](../contracts/src/SynapseVaultRegistry.sol#L758-L774) | **False positive + Regression test verified** | `5a88946` | `test_PageSizeIsCapped`, `test_GrantPagination`, `test_FirmwareHistoryPagination` | Still reported at `:373` (false positive — capped by `MAX_PAGE_SIZE = 100`; tests pass) |
+| `Q1-05` | INFO | No ERC Compliance Required | [`SynapseVaultRegistry.sol`](../contracts/src/SynapseVaultRegistry.sol) | **Accepted (informational)** | — | N/A | Still reported (informational — accepted as-is) |
 
 ### Notes per finding
 
@@ -80,9 +79,9 @@ Resolution is one of: **Fixed**, **Regression test added**, **False positive** (
 
 ## 4. Phase 2 summary
 
-- Findings resolved between phases: Pending Phase 2 QCAI re-run (all 5 Phase 1 findings analyzed above; 2 new explicit Foundry regression tests added without modifying the deployed v3 contract).
-- Findings still reported in Phase 2 and why: TODO after Phase 2 run.
-- New findings in Phase 2: TODO after Phase 2 run.
+- **Findings resolved between phases:** All 4 actionable Phase 1 findings (`Q1-01`–`Q1-04`) were verified as false positives and backed by automated Foundry regression tests (adding `test_EmergencyRevokeAllIsIsolatedPerPatient` and `test_ExtendAccessRejectsOverflowAndExceedingMaxDuration` in commit `3cc11a6`, bringing the Foundry suite to 47 tests). The deployed Diana v3 contract bytecode (`0x0bB566dFE3225697dB2258c018D2963F6F224e70`) was kept unchanged.
+- **Findings still reported in Phase 2 and why:** The same 4 static-analyzer false positives (`Missing Access Control on Critical Functions` at `:458`, `Potential Overflow in Duration Calculation` at `:310`, `Front-Running Vulnerability in Part Registration` at `:515`, `Unbounded Loop in Page Function` at `:373`) plus `No ERC Compliance Required` (`INFO`), because the contract bytecode was preserved for Diana v3 parity and each safety invariant is already enforced in Solidity `0.8.24` and proven by Foundry regression tests.
+- **New findings in Phase 2:** `0` (none).
 
 ## 5. How to reproduce the checks
 
