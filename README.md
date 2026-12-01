@@ -7,7 +7,7 @@
 [![Category](https://img.shields.io/badge/Category-Post--Quantum%20dApp-FF3860?style=for-the-badge)](https://build.qorechain.io/en/prizes)
 [![Network](https://img.shields.io/badge/Network-QoreChain%20Diana%20(Chain%20ID%209800)-00D1B2?style=for-the-badge)](https://dashboard.qorechain.io/faucet)
 [![PQC](https://img.shields.io/badge/PQC-ML--KEM--1024%20%2B%20ML--DSA--87-FF3860?style=for-the-badge)](https://build.qorechain.io/en/kits)
-[![Foundry](https://img.shields.io/badge/Tests-45%20Foundry%20%2B%207%20Gateway%20Suites-F59E0B?style=for-the-badge)](./contracts/test/SynapseVaultRegistry.t.sol)
+[![Foundry](https://img.shields.io/badge/Tests-47%20Foundry%20%2B%207%20Gateway%20Suites-F59E0B?style=for-the-badge)](./contracts/test/SynapseVaultRegistry.t.sol)
 [![AI-Native](https://img.shields.io/badge/Special%20prize-AI--Native%20(AI__USAGE.md)-A855F7?style=for-the-badge)](./AI_USAGE.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](./LICENSE)
 
@@ -55,7 +55,7 @@ Status of every delivery requirement in the official rules. ✅ means done and c
 | `AI_USAGE.md` (Best AI-Native Build) | ✅ | [`AI_USAGE.md`](./AI_USAGE.md) |
 | Video, up to 3 minutes | ✅ | [Watch on YouTube (`https://youtu.be/39m5lv153FM`)](https://youtu.be/39m5lv153FM?si=zkCg27hJidi3Deck) |
 | Live demo link | ✅ | [Landing (`/`): `https://frontend-production-e37aa7c2.up.railway.app/`](https://frontend-production-e37aa7c2.up.railway.app/) · [dApp (`/app.html`): `https://frontend-production-e37aa7c2.up.railway.app/app.html`](https://frontend-production-e37aa7c2.up.railway.app/app.html) |
-| QCAI audit in two phases | ⏳ | [`docs/AUDIT.md`](./docs/AUDIT.md) — pending, see [section 7](#7-security-audits-and-known-limitations) |
+| QCAI audit in two phases | ⏳ | Phase 1 complete ([`docs/audit/2026-11-30-qcai-phase-1.pdf`](./docs/audit/2026-11-30-qcai-phase-1.pdf), score `82/100`, all 5 findings mapped with regression tests in [`docs/AUDIT.md`](./docs/AUDIT.md)); Phase 2 PDF pending |
 
 ---
 
@@ -67,8 +67,8 @@ The Post-Quantum dApp category asks for an EVM dApp whose sensitive actions have
 | :-: | :--- | :---: | :--- | :--- |
 | 1 | **Scoped EVM window** | ✅ | [`sdk/src/openEvmWindow.ts`](./sdk/src/openEvmWindow.ts) opens the window with `allowedTargets` restricted to `SynapseVaultRegistry`; [`sdk/src/evmWindow.ts`](./sdk/src/evmWindow.ts) classifies rejections; [`EvmWindowBadge.tsx`](./frontend/src/components/layout/EvmWindowBadge.tsx) shows the live state; the dApp blocks signing when the window does not cover the contract, except with QoreX, which opens a one-off window scoped to the contract inside each approval | `cd sdk && npm run evm:window-status`; gateway test 4 (`make test-gateway`); [section 12](#12-deploying-to-diana-and-the-scoped-evm-window) |
 | 2 | **`pqcVerify`** | ✅ | [`contracts/src/SynapseVaultRegistry.sol`](./contracts/src/SynapseVaultRegistry.sol): `registerBionicPart` and `logFirmwareUpdate` read the manufacturer key from `pqcKeyStatus` (`0x…0a02`) and verify the ML-DSA-87 signature with `pqcVerify` (`0x…0a01`). Fails closed. | On-chain transaction in [section 5](#5-verified-deployment-on-diana-testnet); 12 PQC tests in `make test-contracts` |
-| 3 | **QCAI audit in two phases** | ⏳ | [`docs/AUDIT.md`](./docs/AUDIT.md) and [`docs/audit/`](./docs/audit/) | Pending: the two dated PDF reports and the finding-by-finding mapping are not in the repository yet |
-| 4 | **Tests with Foundry or Hardhat** | ✅ | [`contracts/test/SynapseVaultRegistry.t.sol`](./contracts/test/SynapseVaultRegistry.t.sol) (Foundry) | `make test-contracts` → 45 passed, 0 failed |
+| 3 | **QCAI audit in two phases** | ⏳ | [`docs/AUDIT.md`](./docs/AUDIT.md) and [`docs/audit/`](./docs/audit/) | Phase 1 complete (`82/100`, [`2026-11-30-qcai-phase-1.pdf`](./docs/audit/2026-11-30-qcai-phase-1.pdf), 5/5 findings mapped with regression tests); Phase 2 PDF pending |
+| 4 | **Tests with Foundry or Hardhat** | ✅ | [`contracts/test/SynapseVaultRegistry.t.sol`](./contracts/test/SynapseVaultRegistry.t.sol) (Foundry) | `make test-contracts` → 47 passed, 0 failed |
 
 ---
 
@@ -140,7 +140,7 @@ The source and compiler settings are in this repository ([`contracts/foundry.tom
 
 | Suite | Result | Command |
 | :--- | :--- | :--- |
-| Smart contract (Foundry) | **45 passed, 0 failed** — includes 12 PQC tests, 9 tests for bearer consent, KEM key version and pagination, and 1 fuzz test | `make test-contracts` |
+| Smart contract (Foundry) | **47 passed, 0 failed** — includes 12 PQC tests, 2 QCAI regression tests, 9 tests for bearer consent, KEM key version and pagination, and 1 fuzz test | `make test-contracts` |
 | Key-Release Gateway | **7 of 7 suites pass** — Shamir 2-of-3; commitments, release, blob token, kill-switch, shredding; abuse limits; EVM authorisation window; security-audit regressions (H-1, L-2, M-1, M-2, M-5); rate limits behind a trusted proxy; SIWE-bound, versioned ML-KEM key derivation | `make test-gateway` |
 | Post-quantum defence simulation | **5 of 5 vectors pass** — harvest-now-decrypt-later, 1-bit tampering, SHAKE-256 mismatch, ML-DSA-87 forgery, storage router | `make test-quantum` |
 | CBOM | CycloneDX 1.6 report validates | `make cbom` |
@@ -156,9 +156,10 @@ CI runs the same suites on every push: [`.github/workflows/ci.yml`](./.github/wo
 
 ## 7. Security audits and known limitations
 
-### QCAI audit in two phases (category requirement) — ⏳ pending
+### QCAI audit in two phases (category requirement) — ⏳ Phase 1 complete / Phase 2 pending
 
-[`docs/AUDIT.md`](./docs/AUDIT.md) is the place where each Phase 1 finding is mapped to what was done about it (fixed, regression test added, or documented as a false positive), with the two dated PDF reports in [`docs/audit/`](./docs/audit/). **The reports are not in the repository yet.**
+- **Phase 1 (`2026-11-30`, score `82/100`):** [`docs/audit/2026-11-30-qcai-phase-1.pdf`](./docs/audit/2026-11-30-qcai-phase-1.pdf) (`Ethereum (EVM/Solidity)` setting). All 5 findings (`Q1-01`–`Q1-05`) are analyzed in [`docs/AUDIT.md`](./docs/AUDIT.md) and verified as false positives / informational with explicit Foundry regression tests (`test_EmergencyRevokeAllIsIsolatedPerPatient`, `test_ExtendAccessRejectsOverflowAndExceedingMaxDuration`).
+- **Phase 2:** PDF pending re-run on the same `Ethereum (EVM/Solidity)` setting (`docs/audit/2026-11-30-qcai-phase-2.pdf`).
 
 ### Internal audits run with AI agents
 
@@ -377,7 +378,7 @@ make down     # stop what make init started
 | `make build` | First-time install and build of all four packages |
 | `make init` / `make down` | Start / stop the local stack (only the processes it started) |
 | `make test` | `lint` + `test-contracts` + `test-sdk` + `test-gateway` + `test-front` |
-| `make test-contracts` | 45 Foundry tests (`forge test -vvv`) |
+| `make test-contracts` | 47 Foundry tests (`forge test -vvv`) |
 | `make test-gateway` | 7 gateway suites |
 | `make test-sdk` / `make test-quantum` | Type-check, lint and the 5-vector defence simulation |
 | `make test-front` | Strict type-check and production build |
@@ -432,7 +433,7 @@ SynapseQ/
 ├── contracts/                         # Foundry, Solidity 0.8.24
 │   ├── src/SynapseVaultRegistry.sol   # v2: commitments + O(1) kill-switch + HBOM pqcVerify + ML-KEM PKI
 │   ├── src/dev/MockQorePqc.sol        # Local mock of the precompiles, Anvil only
-│   ├── test/SynapseVaultRegistry.t.sol# 45 tests
+│   ├── test/SynapseVaultRegistry.t.sol# 47 tests
 │   └── script/DeploySynapseVault.s.sol
 ├── sdk/src/                           # Browser-safe post-quantum SDK
 │   ├── pqc.ts                         # QoreSeal (ML-KEM-1024 / hybrid), ML-DSA-87, SHAKE-256
@@ -450,8 +451,8 @@ SynapseQ/
 ├── .railway/                          # Deployment as code
 ├── .github/workflows/ci.yml           # CI
 └── docs/
-    ├── AUDIT.md                       # QCAI two-phase audit mapping (pending)
-    ├── audit/                         # QCAI PDF reports (pending)
+    ├── AUDIT.md                       # QCAI two-phase audit mapping (Phase 1 complete, Phase 2 pending)
+    ├── audit/                         # QCAI PDF reports (`2026-11-30-qcai-phase-1.pdf` present; Phase 2 pending)
     ├── AUDITORIA-SEGURIDAD.md         # Internal audit, round 2 (Spanish)
     ├── informe-revision-key-release-gateway.md  # Internal red-team, round 1 (Spanish)
     └── synapseq-plan-hackathon-v2.md  # Sprint plan (Spanish)

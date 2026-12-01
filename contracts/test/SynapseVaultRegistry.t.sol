@@ -311,6 +311,48 @@ contract SynapseVaultRegistryTest is Test {
         assertLt(gasBefore - gasleft(), 50_000);
     }
 
+    /// QCAI Q1-01 regression: emergencyRevokeAll only increments caller's epoch and is isolated per patient.
+    function test_EmergencyRevokeAllIsIsolatedPerPatient() public {
+        bytes32 mri = _grant(SALT_MRI, bytes32(0), doctor, 24 hours);
+        assertEq(vault.patientEpoch(patient), 0);
+
+        // Neither an attacker nor an authorized specialist can affect the patient's epoch or grants.
+        vm.prank(attacker);
+        uint32 attackerEpoch = vault.emergencyRevokeAll();
+        assertEq(attackerEpoch, 1);
+
+        vm.prank(doctor);
+        uint32 doctorEpoch = vault.emergencyRevokeAll();
+        assertEq(doctorEpoch, 1);
+
+        assertEq(vault.patientEpoch(patient), 0);
+        assertEq(vault.patientEpoch(attacker), 1);
+        assertEq(vault.patientEpoch(doctor), 1);
+        assertTrue(vault.isAccessValid(mri));
+        assertFalse(vault.getGrantMetadata(mri).revoked);
+    }
+
+    /// QCAI Q1-02 regression: extendAccess rejects overflow inputs and extensions beyond MAX_ACCESS_DURATION.
+    function test_ExtendAccessRejectsOverflowAndExceedingMaxDuration() public {
+        uint256 maxDuration = vault.MAX_ACCESS_DURATION();
+        bytes32 recordId = _grant(SALT_MRI, bytes32(0), doctor, 300 days);
+        uint64 originalExpiry = vault.getGrantMetadata(recordId).validUntil;
+
+        vm.startPrank(patient);
+        vm.expectRevert(SynapseVaultRegistry.InvalidDuration.selector);
+        vault.extendAccess(recordId, type(uint256).max);
+
+        vm.expectRevert(SynapseVaultRegistry.InvalidDuration.selector);
+        vault.extendAccess(recordId, maxDuration + 1);
+
+        // 300 days + 100 days > block.timestamp + 365 days
+        vm.expectRevert(SynapseVaultRegistry.InvalidDuration.selector);
+        vault.extendAccess(recordId, 100 days);
+        vm.stopPrank();
+
+        assertEq(vault.getGrantMetadata(recordId).validUntil, originalExpiry);
+    }
+
     // =========================================================================
     // Module 2: HBOM
     // =========================================================================

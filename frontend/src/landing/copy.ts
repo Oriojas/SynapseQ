@@ -408,7 +408,7 @@ export const LANDING_COPY: Record<Locale, LandingCopy> = {
       ],
       proofTitle: 'Lo que ya funciona',
       proof: [
-        { label: 'CONTRATO', value: 'Foundry · 45 tests' },
+        { label: 'CONTRATO', value: 'Foundry · 47 tests' },
         { label: 'RED', value: 'QoreChain Diana · 9800' },
         { label: 'PQC', value: 'QoreSeal + pqcVerify' },
         { label: 'GATEWAY', value: 'Zero-Trust · 7 suites' },
@@ -689,7 +689,7 @@ export const LANDING_COPY: Record<Locale, LandingCopy> = {
       ],
       proofTitle: 'What already works',
       proof: [
-        { label: 'CONTRACT', value: 'Foundry · 45 tests' },
+        { label: 'CONTRACT', value: 'Foundry · 47 tests' },
         { label: 'NETWORK', value: 'QoreChain Diana · 9800' },
         { label: 'PQC', value: 'QoreSeal + pqcVerify' },
         { label: 'GATEWAY', value: 'Zero-Trust · 7 suites' },

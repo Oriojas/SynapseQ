@@ -37,7 +37,7 @@ We worked AI-native with **deterministic verification (tests, fuzzing and on-cha
 1. **Multi-agent orchestration by domain (9 specialised sub-agents).** The system was split between agents with isolated roles (smart contracts engineer, PQC SDK and DevOps engineer, frontend architect, HUD UI engineers), coordinated by a main agent.
 2. **Generative UI/UX connected to code through MCP (`StitchMCP`).** We generated and evaluated 3 complete interface architectures before converging on the Map-First Tactical HUD and the landing page with GLSL shaders.
 3. **Adversarial audit, AI red team against AI blue team.** An independent auditor agent wrote an exploit script (`poc.mts`) with **11 attack vectors** against our first version. It found leaks in calldata, readable `private` slots through `eth_getStorageAt`, and a 6.86M gas cost. The team and the engineering agents redesigned the architecture into **contract v2 (commitments only) plus the Zero-Trust Key-Release Gateway**, mitigating **13 of 13 checks of that first round**, verified by 36 Foundry tests and 4 integration suites.
-4. **A second independent audit, published and remediated.** On the v2 architecture we ran a full audit with 52 agents ([`docs/AUDITORIA-SEGURIDAD.md`](./docs/AUDITORIA-SEGURIDAD.md), 2026-11-26). It confirmed **10 new findings (1 high, 5 medium, 4 low)**, almost all in the off-chain gateway. In PR #14 (`fix/security-audit-remediation`), **9 of the 10 confirmed findings (`H-1`, `M-1`..`M-5`, `L-1`..`L-3`) plus bounded pagination were remediated**, locked behind 9 new Foundry tests (45 total) and 3 new Gateway regression suites (7 total), and redeployed to QoreChain Diana Testnet as contract v3 (`0x0bB566dFE3225697dB2258c018D2963F6F224e70`).
+4. **A second independent audit, published and remediated.** On the v2 architecture we ran a full audit with 52 agents ([`docs/AUDITORIA-SEGURIDAD.md`](./docs/AUDITORIA-SEGURIDAD.md), 2026-11-26). It confirmed **10 new findings (1 high, 5 medium, 4 low)**, almost all in the off-chain gateway. In PR #14 (`fix/security-audit-remediation`), **9 of the 10 confirmed findings (`H-1`, `M-1`..`M-5`, `L-1`..`L-3`) plus bounded pagination were remediated**, locked behind 9 new Foundry tests (and 2 QCAI regression tests, 47 total) and 3 new Gateway regression suites (7 total), and redeployed to QoreChain Diana Testnet as contract v3 (`0x0bB566dFE3225697dB2258c018D2963F6F224e70`).
 
 ---
 
@@ -49,7 +49,7 @@ The jury scores by hand and checks the team's claims against the repository and 
 | :--- | :--- |
 | AI audited v1 and forced the redesign to v2 | [`docs/informe-revision-key-release-gateway.md`](./docs/informe-revision-key-release-gateway.md): 11 of 11 vulnerable before, 13 of 13 checks fixed after |
 | A second 52-agent audit found 10 problems and drove the v3 remediation | [`docs/AUDITORIA-SEGURIDAD.md`](./docs/AUDITORIA-SEGURIDAD.md) sections 2 and 8 (9/10 remediated in PR #14, v3 deployed at `0x0bB566dFE3225697dB2258c018D2963F6F224e70`) |
-| Generated code is validated by tests, not by the agent's word | `make test`: 45 Foundry tests passing, 7 gateway suites, 5-vector Q-Day simulation |
+| Generated code is validated by tests, not by the agent's word | `make test`: 47 Foundry tests passing, 7 gateway suites, 5-vector Q-Day simulation |
 | `pqcVerify` verification is real, not simulated | Contract `0x0f6c2bbbb4137e7809669C05b075616556A2c2d6` and transaction `0x427672fad7e92681e4debf88386946d598d1c96dc0c8a47f3d520bf7e0a1097f` on Diana (Chain ID 9800) |
 | No agent committed on its own | `git log`: the author of every commit is a team member. Six commits carry Claude's `Co-Authored-By` line, which records AI assistance on that change |
 | The interface was generated and then selected by humans | Three exported variants in [`.stitch/designs/`](./.stitch/designs/) |
@@ -80,7 +80,7 @@ flowchart TB
     end
 
     subgraph VERIFY["Deterministic verification gate (tests, CBOM and on-chain receipts)"]
-        FOUNDRY["45 Foundry tests + MockQorePqc + fuzzing"]
+        FOUNDRY["47 Foundry tests + MockQorePqc + fuzzing"]
         GW_TEST["7 Key-Release Gateway suites + 5 Q-Day defence vectors"]
         CBOM["CycloneDX CBOM 1.6 check (make cbom)"]
         DIANA["Real verification on QoreChain Diana Testnet (Chain ID 9800)"]
@@ -178,7 +178,7 @@ Passing the first red-team round does not show that the system is secure, only t
 | Medium | 5 | Anti-abuse quotas keyed on identities the attacker controls; non-atomic persistence of `envelopes.json`; ML-KEM key derived from a signature without context |
 | Low | 4 | Path traversal in crypto-shredding; implants attributed to a bearer without consent |
 
-- **Remediation status (PR #14 — 9 of 10 confirmed findings fixed + pagination).** Following the remediation order in section 7 of the report, we fixed `H-1` + `L-2` (CID ownership binding and blob path containment), `M-1` (client/proxy-aware nonce rate-limiting via `TRUST_PROXY_HOPS`), `M-2` (global pin quota and 30-min orphan cleanup), `M-3` (SIWE EIP-4361 domain-bound, versioned ML-KEM key derivation with on-chain `kemKeyVersion` rotation), `M-4` (Pinata memory cache removal), `M-5` (atomic `0600` envelope persistence), `L-1` (two-step bearer consent via `acceptPart`/`rejectPart`), `L-3` (deferred unpin retry) and bounded pagination (`MAX_PAGE_SIZE = 100`), redeploying contract v3 to Diana Testnet at `0x0bB566dFE3225697dB2258c018D2963F6F224e70` (see [`docs/AUDITORIA-SEGURIDAD.md` §8](./docs/AUDITORIA-SEGURIDAD.md)). Only `L-4` (local Anvil Makefile helper) remains open.
+- **Remediation status (PR #14 — 9 of 10 confirmed findings fixed + pagination).** Following the remediation order in section 7 of the report, we fixed `H-1` + `L-2` (CID ownership binding and blob path containment), `M-1` (client/proxy-aware nonce rate-limiting via `TRUST_PROXY_HOPS`), `M-2` (global pin quota and 30-min orphan cleanup), `M-3` (SIWE EIP-4361 domain-bound, versioned ML-KEM key derivation with on-chain `kemKeyVersion` rotation), `M-4` (Pinata memory cache removal), `M-5` (atomic `0600` envelope persistence), `L-1` (two-step bearer consent via `acceptPart`/`rejectPart`), `L-3` (deferred unpin retry) and bounded pagination (`MAX_PAGE_SIZE = 100`), redeploying contract v3 to Diana Testnet at `0x0bB566dFE3225697dB2258c018D2963F6F224e70` (see [`docs/AUDITORIA-SEGURIDAD.md` §8](./docs/AUDITORIA-SEGURIDAD.md)). Adding 2 QCAI regression tests brings the Foundry suite to **47 tests**. Only `L-4` (local Anvil Makefile helper) remains open.
 
 ---
 
@@ -218,11 +218,11 @@ The team's practical conclusion: the agent that writes the code must not be the 
 - **Demo video (YouTube, 3 min):** https://youtu.be/39m5lv153FM?si=zkCg27hJidi3Deck
 - **Red-team audit, round 1 (13/13 mitigated):** [`docs/informe-revision-key-release-gateway.md`](./docs/informe-revision-key-release-gateway.md) (Spanish)
 - **Security audit, round 2 (9/10 findings remediated in PR #14, 1 low open):** [`docs/AUDITORIA-SEGURIDAD.md`](./docs/AUDITORIA-SEGURIDAD.md) (Spanish)
-- **QCAI two-phase audit (category requirement, pending):** [`docs/AUDIT.md`](./docs/AUDIT.md)
+- **QCAI two-phase audit (Phase 1 complete, Phase 2 pending):** [`docs/AUDIT.md`](./docs/AUDIT.md) ([`2026-11-30-qcai-phase-1.pdf`](./docs/audit/2026-11-30-qcai-phase-1.pdf))
 - **Designs generated with Stitch MCP:** [`.stitch/designs/`](./.stitch/designs/)
 - **Simulator of 5 quantum attack vectors:** [`sdk/src/quantumDefenseSim.ts`](./sdk/src/quantumDefenseSim.ts) (`make test-quantum`)
 - **CycloneDX CBOM 1.6:** [`cbom-report.json`](./cbom-report.json) (`make cbom`)
-- **45 Foundry tests (PQC precompiles, bearer consent, key version, pagination and fuzzing):** [`contracts/test/SynapseVaultRegistry.t.sol`](./contracts/test/SynapseVaultRegistry.t.sol) (`make test-contracts`)
+- **47 Foundry tests (PQC precompiles, QCAI regressions, bearer consent, key version, pagination and fuzzing):** [`contracts/test/SynapseVaultRegistry.t.sol`](./contracts/test/SynapseVaultRegistry.t.sol) (`make test-contracts`)
 - **7 Key-Release Gateway, EVM-window and audit-regression suites:** [`gateway/src/test.ts`](./gateway/src/test.ts) (`make test-gateway`)
 - **Rules for coding agents:** [`CLAUDE.md`](./CLAUDE.md)
 
